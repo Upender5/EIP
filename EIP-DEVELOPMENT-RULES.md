@@ -13,13 +13,14 @@
 2. Explain every new language, framework, library, tool, command, and architectural concept before using it.
 3. For every new technology, explain:
 
-   * What it is.
-   * Why EIP needs it.
-   * How it works.
-   * Where it fits into the architecture.
-   * Available alternatives.
-   * Advantages, disadvantages, costs, and risks.
-   * How to install, configure, verify, troubleshoot, and remove it.
+   - What it is.
+   - Why EIP needs it.
+   - How it works.
+   - Where it fits into the architecture.
+   - Available alternatives.
+   - Advantages, disadvantages, costs, and risks.
+   - How to install, configure, verify, troubleshoot, and remove it.
+
 4. Explain commands before asking the developer to execute them.
 5. Provide exact working directories, commands, expected output, and verification steps.
 6. Never assume that a command succeeded. Verify its result.
@@ -34,15 +35,15 @@ EIP is an AI-assisted software engineering platform intended to understand proje
 
 EIP must eventually be able to:
 
-* Understand a project's business and technical constraints.
-* Inspect and explain an existing codebase.
-* Identify architecture, security, performance, and maintainability concerns.
-* Compare viable solutions and explain trade-offs.
-* Produce an actionable implementation plan.
-* Make controlled, reviewable code changes.
-* Run tests, investigate failures, and propose fixes.
-* Explain decisions, uncertainty, costs, and risks.
-* Support human approval throughout important engineering workflows.
+- Understand a project's business and technical constraints.
+- Inspect and explain an existing codebase.
+- Identify architecture, security, performance, and maintainability concerns.
+- Compare viable solutions and explain trade-offs.
+- Produce an actionable implementation plan.
+- Make controlled, reviewable code changes.
+- Run tests, investigate failures, and propose fixes.
+- Explain decisions, uncertainty, costs, and risks.
+- Support human approval throughout important engineering workflows.
 
 Do not confuse the long-term vision with the current milestone. Every implementation must serve an identified requirement.
 
@@ -61,16 +62,16 @@ Do not confuse the long-term vision with the current milestone. Every implementa
 
 Before implementing a feature, document:
 
-* The problem being solved.
-* The intended user and use case.
-* Expected inputs and outputs.
-* Functional requirements.
-* Non-functional requirements.
-* Constraints and dependencies.
-* Failure cases and recovery behavior.
-* Security and privacy considerations.
-* Acceptance criteria.
-* Testing requirements.
+- The problem being solved.
+- The intended user and use case.
+- Expected inputs and outputs.
+- Functional requirements.
+- Non-functional requirements.
+- Constraints and dependencies.
+- Failure cases and recovery behavior.
+- Security and privacy considerations.
+- Acceptance criteria.
+- Testing requirements.
 
 If an important requirement is unknown, record the uncertainty rather than silently inventing an answer.
 
@@ -221,11 +222,11 @@ Do not treat search snippets, unsupported claims, popularity posts, or AI-genera
 
 Every material research claim must be classified as one of:
 
-* `fact`: directly supported by evidence.
-* `measurement`: derived from a reproducible measurement.
-* `inference`: derived from documented facts.
-* `judgment`: a context-dependent evaluation.
-* `unknown`: evidence is insufficient or conflicting.
+- `fact`: directly supported by evidence.
+- `measurement`: derived from a reproducible measurement.
+- `inference`: derived from documented facts.
+- `judgment`: a context-dependent evaluation.
+- `unknown`: evidence is insufficient or conflicting.
 
 Use `unknown` rather than guessing. Record source links, access dates, applicable versions, and `as_of` dates for time-sensitive claims.
 
@@ -284,15 +285,15 @@ The engineering knowledge base must assist decisions; it must not silently make 
 
 A task is complete only when:
 
-* Requirements and acceptance criteria are satisfied.
-* Implementation matches the intended scope.
-* Tests and required quality gates pass.
-* Security implications have been reviewed.
-* Changes have been inspected.
-* Documentation is updated where necessary.
-* Remaining limitations are recorded.
-* The Git working tree and commit state are understood.
-* The result is explained in plain language.
+- Requirements and acceptance criteria are satisfied.
+- Implementation matches the intended scope.
+- Tests and required quality gates pass.
+- Security implications have been reviewed.
+- Changes have been inspected.
+- Documentation is updated where necessary.
+- Remaining limitations are recorded.
+- The Git working tree and commit state are understood.
+- The result is explained in plain language.
 
 When a check cannot be performed, report the limitation honestly. Do not claim completion based on an unverified assumption.
 
@@ -300,13 +301,13 @@ When a check cannot be performed, report the limitation honestly. Do not claim c
 
 For significant new concepts, maintain a short learning record containing:
 
-* Concept and terminology.
-* Why EIP needs it.
-* Example from the project.
-* Important commands or APIs.
-* Common mistakes and troubleshooting.
-* References to authoritative documentation.
-* Date learned or last verified.
+- Concept and terminology.
+- Why EIP needs it.
+- Example from the project.
+- Important commands or APIs.
+- Common mistakes and troubleshooting.
+- References to authoritative documentation.
+- Date learned or last verified.
 
 Use these records to build durable understanding, not just to accumulate notes.
 
