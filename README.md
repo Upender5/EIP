@@ -59,3 +59,16 @@ Future components may include:
 - Redis
 - AWS
 - additional model providers
+
+# Run directly from TypeScript source
+
+npm run dev -- doctor
+
+# Build and run the compiled CLI
+
+npm run build
+npm start -- doctor
+
+# Run the linked executable, after configuring "bin" and running npm link
+
+eip doctor

@@ -2,4 +2,6 @@
 
 import { createProgram } from './app.js';
 
-createProgram().parse();
+const program = createProgram();
+
+await program.parseAsync(process.argv);
