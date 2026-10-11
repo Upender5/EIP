@@ -19,10 +19,20 @@ interface DiagnosticDependencies {
 }
 
 async function runCommand(command: string, args: string[]): Promise<string> {
-  const result = await execFileAsync(command, args, {
+  const isWindowsCommandScript =
+    process.platform === 'win32' && command.endsWith('.cmd');
+
+  const executable = isWindowsCommandScript
+    ? (process.env.ComSpec ?? 'cmd.exe')
+    : command;
+
+  const executableArgs = isWindowsCommandScript
+    ? ['/d', '/s', '/c', [command, ...args].join(' ')]
+    : args;
+
+  const result = await execFileAsync(executable, executableArgs, {
     timeout: 5000,
     windowsHide: true,
-    shell: process.platform === 'win32' && command.endsWith('.cmd'),
   });
 
   return result.stdout.trim();
