@@ -2,6 +2,7 @@ import { Command } from 'commander';
 
 import { collectDiagnostics } from './core/diagnostics.js';
 import { EIP_VERSION } from './core/version.js';
+import { discoverFiles } from './core/file-discovery.js';
 
 export function createProgram(): Command {
   const program = new Command()
@@ -35,6 +36,43 @@ export function createProgram(): Command {
       );
 
       if (hasRequiredFailure) {
+        process.exitCode = 1;
+      }
+    });
+
+  program
+    .command('scan [path]')
+    .description('List repository files while respecting ignore rules')
+    .action(async (inputPath?: string) => {
+      try {
+        const result = await discoverFiles(inputPath ?? process.cwd());
+
+        console.log(`\nRepository scan: ${result.root}\n`);
+
+        if (result.files.length === 0) {
+          console.log('No files found.');
+        } else {
+          for (const file of result.files) {
+            console.log(`  ${file}`);
+          }
+        }
+
+        console.log(`\nFiles discovered: ${result.files.length}`);
+
+        if (result.warnings.length > 0) {
+          console.warn('\nWarnings:');
+
+          for (const warning of result.warnings) {
+            console.warn(`  ${warning}`);
+          }
+
+          // A partial scan should be visible to scripts and automation.
+          process.exitCode = 1;
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+
+        console.error(`\nScan failed: ${message}`);
         process.exitCode = 1;
       }
     });

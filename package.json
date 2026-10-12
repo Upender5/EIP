@@ -23,7 +23,8 @@
     "node": ">=24"
   },
   "dependencies": {
-    "commander": "^15.0.0"
+    "commander": "^15.0.0",
+    "ignore": "^7.0.12"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
