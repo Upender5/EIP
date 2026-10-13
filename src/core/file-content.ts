@@ -1,6 +1,7 @@
 import { open, type FileHandle } from 'node:fs/promises';
 
 const DEFAULT_MAX_BYTES = 1_048_576;
+const MAX_FILE_BYTES = 10 * 1_048_576;
 const DEFAULT_MAX_MATCHES = 1_000;
 const DEFAULT_MAX_SEARCH_CHARS = 250_000;
 const MAX_QUERY_LENGTH = 500;
@@ -58,14 +59,17 @@ export async function readTextFile(
 ): Promise<FileContentResult> {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
 
-  if (!isValidPositiveInteger(maxBytes)) {
-    throw new RangeError('maxBytes must be a positive safe integer.');
+  if (!isValidPositiveInteger(maxBytes) || maxBytes > MAX_FILE_BYTES) {
+    throw new RangeError(
+      `maxBytes must be a positive safe integer no greater than ${MAX_FILE_BYTES}.`,
+    );
   }
 
   const openFile =
     dependencies.openFile ?? (async (target: string) => open(target, 'r'));
 
   let handle: FileHandleReader;
+  let totalBytesRead = 0;
 
   try {
     handle = await openFile(filePath);
@@ -73,8 +77,8 @@ export async function readTextFile(
     return failure(
       'unreadable',
       filePath,
-      0,
-      `Could not open file: ${String(error)}`,
+      totalBytesRead,
+      `Could not read file: ${String(error)}`,
     );
   }
 
@@ -102,7 +106,6 @@ export async function readTextFile(
     // Read at most maxBytes + 1 bytes so growth after the initial stat
     // cannot make this operation read an unbounded amount of data.
     const buffer = Buffer.alloc(maxBytes + 1);
-    let totalBytesRead = 0;
 
     while (totalBytesRead < buffer.length) {
       const { bytesRead } = await handle.read(
@@ -302,7 +305,7 @@ export function searchText(
   options: SearchTextOptions = {},
 ): SearchTextResult {
   const mode = options.mode ?? 'literal';
-  const caseSensitive = options.caseSensitive ?? true;
+  const caseSensitive = options.caseSensitive ?? false;
   const wholeWord = options.wholeWord ?? false;
   const multiline = options.multiline ?? false;
   const maxMatches = options.maxMatches ?? DEFAULT_MAX_MATCHES;
@@ -325,7 +328,7 @@ export function searchText(
   }
 
   if (
-    query.length === 0 ||
+    query.trim().length === 0 ||
     query.length > MAX_QUERY_LENGTH ||
     (mode !== 'literal' && mode !== 'regex')
   ) {
