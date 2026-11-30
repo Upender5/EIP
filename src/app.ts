@@ -4,6 +4,7 @@ import { collectDiagnostics } from './core/diagnostics.js';
 import { EIP_VERSION } from './core/version.js';
 import { discoverFiles } from './core/file-discovery.js';
 import { searchRepository } from './core/repository-search.js';
+import { detectTechnologies } from './core/technology-detection.js';
 
 export function createProgram(): Command {
   const program = new Command()
@@ -120,6 +121,45 @@ export function createProgram(): Command {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         console.error(`\nSearch failed: ${message}`);
+        process.exitCode = 1;
+      }
+    });
+
+  program
+    .command('detect [path]')
+    .description('Detect technologies from repository manifests')
+    .action(async (inputPath?: string) => {
+      try {
+        const result = await detectTechnologies(inputPath ?? process.cwd());
+        console.log(`\nTechnology detection: ${JSON.stringify(result.root)}\n`);
+
+        if (result.signals.length === 0) {
+          console.log('No supported technology manifests found.');
+        }
+        for (const signal of result.signals) {
+          const source =
+            signal.sourcePresent === null
+              ? ''
+              : signal.sourcePresent
+                ? ' (source files found)'
+                : ' (no matching source files found)';
+          console.log(
+            `  ${signal.technology}: ${JSON.stringify(signal.manifest)}${source}`,
+          );
+        }
+
+        if (result.warnings.length > 0) {
+          console.warn('\nTechnology detection is incomplete:');
+          for (const warning of result.warnings) {
+            console.warn(`  ${JSON.stringify(warning)}`);
+          }
+          process.exitCode = 1;
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(
+          `\nTechnology detection failed: ${JSON.stringify(message)}`,
+        );
         process.exitCode = 1;
       }
     });

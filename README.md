@@ -72,3 +72,27 @@ npm start -- doctor
 # Run the linked executable, after configuring "bin" and running npm link
 
 eip doctor
+
+## Detect repository technologies
+
+Run from the EIP workspace. Pass the target repository as the second argument,
+or omit it to inspect the current directory.
+
+```powershell
+npm.cmd run dev -- detect .
+npm.cmd test -- tests/core/technology-detection.test.ts
+npm.cmd run build
+node dist/cli.js detect .
+```
+
+`detect` reports repository-relative manifest paths for Node.js, npm, TypeScript,
+Python, Rust, Go, Maven, Gradle, Docker, Docker Compose, and GitHub Actions.
+For language and build manifests, it reports whether matching source
+extensions are present under the manifest's directory.
+
+Detection respects the scan ignore rules and runs without executing project code.
+JSON, JSONC, and YAML manifests are checked for syntax and an object or mapping
+root. The other recognized filenames provide presence signals. A clean result,
+including an empty result, exits `0`. Unreadable or invalid manifests print
+warnings without displaying the manifest contents. Other valid signals remain
+visible, and a partial result or invalid path exits `1`.
