@@ -12,7 +12,11 @@ program.hook('preAction', (_program, command) => {
 });
 
 try {
-  await program.parseAsync(process.argv);
+  if (process.argv.length === 2) {
+    program.outputHelp();
+  } else {
+    await program.parseAsync(process.argv);
+  }
 } catch (error) {
   if (controller.signal.aborted) {
     console.error('Repository operation cancelled.');
