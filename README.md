@@ -73,6 +73,33 @@ npm start -- doctor
 
 eip doctor
 
+Doctor reports the operating system name, platform, release, and machine
+architecture alongside the required tool checks. The operating system line
+is informational.
+
+### Verify diagnostics in VS Code
+
+Open the EIP folder in VS Code and choose **Terminal > New Terminal**. In a
+PowerShell terminal, run the diagnostics tests and then check your machine.
+
+```powershell
+Set-Location -LiteralPath 'E:\eip-workspace\eip'
+npm.cmd test -- tests/core/diagnostics.test.ts
+npm.cmd run dev -- doctor
+$LASTEXITCODE
+```
+
+Node.js 24+, npm, Git, and a readable working directory are required. GitHub
+CLI, Docker CLI and its local engine, Ollama and its installed local models,
+and temporary directory access are optional. Warnings for optional checks
+still allow exit `0`. A failed required check exits `1`.
+
+Doctor checks Docker on the default local socket and lists models through
+Ollama's loopback API. It reports missing tools, failures, and timeouts
+without starting services or downloading models. Directory checks open the
+directory and query access without creating files. This is an access probe,
+so it does not guarantee a later write succeeds.
+
 ## Detect repository technologies
 
 Run from the EIP workspace. Pass the target repository as the second argument,

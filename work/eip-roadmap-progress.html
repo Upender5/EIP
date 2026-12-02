@@ -1,8 +1,6 @@
 <div id="eip-roadmap-progress">
   <h1>EIP progress tracker</h1>
-  <p class="text-muted">
-    Repository intelligence · Master Stage 4 · Checklist Stage 3
-  </p>
+  <p class="text-muted">Master Stage 3 · Environment diagnostics</p>
 
   <div class="viz-grid eip-metrics">
     <div>
@@ -132,6 +130,7 @@
 
 <script type="application/json" id="eip-tracker-data">
   {
+    "activeStage": 3,
     "groups": [
       {
         "id": "A",
@@ -459,17 +458,17 @@
       {
         "id": "E",
         "name": "Security and filesystem safety",
-        "note": "File-link logic passed with simulated metadata. Native E1 and E2 remain open because Windows returned EPERM. Recognized credential locations are covered.",
+        "note": "Both native Windows file-symlink checks passed. Safety sign-off remains open for linked roots and paths that change between validation and opening.",
         "tasks": [
           {
             "id": "E1",
             "label": "Symlink to a file inside root",
-            "verified": false
+            "verified": true
           },
           {
             "id": "E2",
             "label": "Symlink to a file outside root",
-            "verified": false
+            "verified": true
           },
           {
             "id": "E3",
@@ -815,13 +814,13 @@
         "id": "stage-3",
         "number": 3,
         "name": "Environment diagnostics",
-        "scope": "Diagnose machine, tools, versions, and dependencies",
-        "verified": false,
+        "scope": "Verified machine, tool, model, access, and failure diagnostics. Optional tools and services can still report warnings.",
+        "verified": true,
         "tasks": [
           {
             "id": "S3-1",
             "label": "Detect Windows and operating system details.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S3-2",
@@ -831,12 +830,12 @@
           {
             "id": "S3-3",
             "label": "Detect Git and GitHub CLI.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S3-4",
             "label": "Detect Docker availability and version.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S3-5",
@@ -846,12 +845,12 @@
           {
             "id": "S3-6",
             "label": "Detect configured local models.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S3-7",
             "label": "Check required directories and permissions.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S3-8",
@@ -866,7 +865,7 @@
           {
             "id": "S3-10",
             "label": "Test missing tools, command failures, and timeouts.",
-            "verified": false
+            "verified": true
           }
         ]
       },
@@ -1340,7 +1339,7 @@
   (() => {
     const root = document.getElementById('eip-roadmap-progress');
     const element = (id) => root.querySelector('#' + id);
-    const { groups, roadmap } = JSON.parse(
+    const { groups, roadmap, activeStage } = JSON.parse(
       document.getElementById('eip-tracker-data').textContent,
     );
     const scenarios = groups.flatMap((group) => group.tasks);
@@ -1352,13 +1351,21 @@
       ].map((item) => [item.id, item]),
     );
     const priority = [
-      ...new Set(['G2', 'G3', ...scenarios.map((item) => item.id)]),
+      ...new Set([
+        ...(
+          roadmap.find((stage) => stage.number === activeStage)?.tasks ?? []
+        ).map((item) => item.id),
+        'G2',
+        'G3',
+        ...scenarios.map((item) => item.id),
+      ]),
     ];
     const overrides = new Map();
     const inputs = new Map();
     const categoryDetails = new Map();
+    const taskSections = new Map();
     const counters = [];
-    let view = 'checklist';
+    let view = 'roadmap';
     let next = null;
 
     function node(tag, className, text) {
@@ -1450,7 +1457,7 @@
         null;
       element('eip-next-label').textContent = next
         ? 'Next · ' + next.id + ' ' + next.label
-        : 'All repository checks recorded';
+        : 'No open checks in the active milestone';
       element('eip-go-next').disabled = !next;
     }
 
@@ -1487,21 +1494,24 @@
       const body = node('div', 'eip-body');
       if (note) body.append(node('p', 'eip-note text-small text-muted', note));
       if (stage) body.append(checkbox(stage, 'Stage verified and signed off'));
-      for (const task of taskList)
+      for (const task of taskList) {
         body.append(checkbox(task, task.label, !stage));
+        taskSections.set(task.id, {
+          details,
+          view: stage ? 'roadmap' : 'checklist',
+        });
+      }
       details.append(body);
       counters.push({ count, taskList, stage });
       return details;
     }
 
-    function jumpToCategory(id, task) {
+    function jumpToCategory(id) {
       selectView('checklist');
       const details = categoryDetails.get(id);
       if (!details) return;
       details.open = true;
-      const target = task
-        ? inputs.get(task.id)
-        : details.querySelector('summary');
+      const target = details.querySelector('summary');
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: 'nearest' });
     }
@@ -1516,19 +1526,24 @@
       element('eip-jump').append(option);
     }
     for (const stage of roadmap) {
-      element('eip-roadmap').append(
-        section(
-          'Stage ' + stage.number + ' · ' + stage.name,
-          stage.scope,
-          stage.tasks,
-          stage,
-        ),
+      const details = section(
+        'Stage ' + stage.number + ' · ' + stage.name,
+        stage.scope,
+        stage.tasks,
+        stage,
       );
+      details.open = stage.number === activeStage;
+      element('eip-roadmap').append(details);
     }
 
     element('eip-go-next').addEventListener('click', () => {
       if (!next) return;
-      jumpToCategory(next.id[0], next);
+      const section = taskSections.get(next.id);
+      selectView(section.view);
+      section.details.open = true;
+      const target = inputs.get(next.id);
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'nearest' });
       save();
     });
     element('eip-show-checks').addEventListener('click', () => {
@@ -1547,7 +1562,7 @@
     restore(window.openai?.widgetState);
     selectView(view);
     refresh();
-    if (next) categoryDetails.get(next.id[0]).open = true;
+    if (next) taskSections.get(next.id).details.open = true;
     window.addEventListener('openai:set_globals', (event) => {
       const globals = event.detail?.globals;
       if (!globals || !Object.hasOwn(globals, 'widgetState')) return;
