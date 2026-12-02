@@ -131,6 +131,7 @@ async function validateManifest(
   canonicalRoot: string,
   manifest: string,
   syntax: ManifestSyntax,
+  signal?: AbortSignal,
 ): Promise<string | undefined> {
   const candidate = path.join(canonicalRoot, manifest);
   let resolved: string;
@@ -140,6 +141,7 @@ async function validateManifest(
     }
     resolved = await realpath(candidate);
   } catch {
+    signal?.throwIfAborted();
     return 'Manifest could not be accessed.';
   }
 
@@ -153,7 +155,7 @@ async function validateManifest(
   }
 
   const maxBytes = syntax === 'yaml' ? 256 * 1024 : 4 * 1024 * 1024;
-  const content = await readTextFile(resolved, { maxBytes });
+  const content = await readTextFile(resolved, { maxBytes, signal });
   if (content.status !== 'ok') {
     return `Manifest could not be read (${content.status}).`;
   }
@@ -195,18 +197,22 @@ function indexSourceDirectories(files: string[]): Map<string, Set<string>> {
 
 export async function detectTechnologies(
   inputPath: string,
+  options: { signal?: AbortSignal | undefined } = {},
 ): Promise<TechnologyDetectionResult> {
+  const { signal } = options;
   const {
     root,
     files,
     warnings: discoveryWarnings,
-  } = await discoverFiles(inputPath);
+  } = await discoverFiles(inputPath, { signal });
   const canonicalRoot = await realpath(root);
+  signal?.throwIfAborted();
   const sourceDirectories = indexSourceDirectories(files);
   const signals: TechnologySignal[] = [];
   const warnings = [...discoveryWarnings];
 
   for (const manifest of files) {
+    signal?.throwIfAborted();
     const rule = identifyManifest(manifest);
     if (!rule) continue;
 
@@ -215,6 +221,7 @@ export async function detectTechnologies(
         canonicalRoot,
         manifest,
         rule.syntax,
+        signal,
       );
       if (warning) {
         warnings.push(`${manifest}: ${warning}`);
@@ -232,6 +239,7 @@ export async function detectTechnologies(
         : null,
     });
   }
+  signal?.throwIfAborted();
 
   return { root, signals, warnings: warnings.sort() };
 }

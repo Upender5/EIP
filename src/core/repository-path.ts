@@ -78,10 +78,10 @@ function throwPathError(
   throw error;
 }
 
-export async function resolveRepositoryPath(
+export async function resolveRepositoryDirectory(
   inputPath?: string,
   options: ResolveRepositoryPathOptions = {},
-): Promise<RepositoryPathResult> {
+): Promise<string> {
   if (inputPath !== undefined && inputPath.trim().length === 0) {
     throw new RepositoryPathError(
       'EMPTY_PATH',
@@ -91,15 +91,12 @@ export async function resolveRepositoryPath(
 
   const cwd = options.cwd ?? process.cwd();
   const root = path.resolve(cwd, inputPath ?? '.');
-  const dependencies = {
-    ...defaultDependencies,
-    ...options.dependencies,
-  };
+  const getStats = options.dependencies?.stat ?? defaultDependencies.stat;
 
   let rootStats: { isDirectory(): boolean };
 
   try {
-    rootStats = await dependencies.stat(root);
+    rootStats = await getStats(root);
   } catch (error) {
     throwPathError(error, root, 'stat');
   }
@@ -111,10 +108,20 @@ export async function resolveRepositoryPath(
     );
   }
 
+  return root;
+}
+
+export async function resolveRepositoryPath(
+  inputPath?: string,
+  options: ResolveRepositoryPathOptions = {},
+): Promise<RepositoryPathResult> {
+  const root = await resolveRepositoryDirectory(inputPath, options);
+  const readDirectory =
+    options.dependencies?.readDirectory ?? defaultDependencies.readDirectory;
   let entries: string[];
 
   try {
-    entries = await dependencies.readDirectory(root);
+    entries = await readDirectory(root);
   } catch (error) {
     throwPathError(error, root, 'read');
   }

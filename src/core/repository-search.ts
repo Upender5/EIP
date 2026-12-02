@@ -1,7 +1,7 @@
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 
-import { discoverFiles } from './file-discovery.js';
+import { discoverFiles, type FileDiscoveryOptions } from './file-discovery.js';
 import { readTextFile } from './file-content.js';
 
 const DEFAULT_MAX_MATCHES = 1_000;
@@ -13,6 +13,7 @@ const MAX_FILE_BYTES = 10 * 1_048_576;
 const MAX_QUERY_LENGTH = 500;
 
 export interface RepositorySearchOptions {
+  signal?: AbortSignal | undefined;
   /** Search relative to this subdirectory, while keeping paths repository-relative. */
   subdirectory?: string;
   /** Defaults to false. */
@@ -23,6 +24,10 @@ export interface RepositorySearchOptions {
   maxFiles?: number;
   /** Maximum bytes read from any individual file. */
   maxFileBytes?: number;
+  /** Optional custom reader for .gitignore files during discovery. */
+  readIgnoreFile?: FileDiscoveryOptions['readIgnoreFile'];
+  /** Optional custom directory reader during discovery. */
+  readDirectory?: FileDiscoveryOptions['readDirectory'];
 }
 
 export interface RepositoryTextMatch {
@@ -69,30 +74,6 @@ function escapeRegularExpression(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function createMatch(
-  filePath: string,
-  text: string,
-  index: number,
-  matchText: string,
-): RepositoryTextMatch {
-  const lineStart = text.lastIndexOf('\n', index - 1) + 1;
-  let line = 1;
-
-  for (let cursor = 0; cursor < index; cursor += 1) {
-    if (text.charCodeAt(cursor) === 10) {
-      line += 1;
-    }
-  }
-
-  return {
-    path: filePath,
-    index,
-    line,
-    column: index - lineStart + 1,
-    text: matchText,
-  };
-}
-
 /**
  * Searches discovered text files using literal matching.
  *
@@ -105,6 +86,8 @@ export async function searchRepository(
   query: string,
   options: RepositorySearchOptions = {},
 ): Promise<RepositorySearchResult> {
+  const { signal } = options;
+  signal?.throwIfAborted();
   if (query.trim().length === 0) {
     throw new TypeError(
       'The search query must not be empty or whitespace-only.',
@@ -136,7 +119,15 @@ export async function searchRepository(
     );
   }
 
-  const discovery = await discoverFiles(repositoryPath);
+  const discoveryOptions: FileDiscoveryOptions = { signal };
+  if (options.readIgnoreFile !== undefined) {
+    discoveryOptions.readIgnoreFile = options.readIgnoreFile;
+  }
+  if (options.readDirectory !== undefined) {
+    discoveryOptions.readDirectory = options.readDirectory;
+  }
+
+  const discovery = await discoverFiles(repositoryPath, discoveryOptions);
   const root = discovery.root;
   let prefix = '';
 
@@ -161,19 +152,28 @@ export async function searchRepository(
       );
     }
 
-    const targetStats = await lstat(target);
+    const segments = relativeTarget.split(path.sep);
+    let currentPath = root;
 
-    if (targetStats.isSymbolicLink()) {
-      throw new TypeError(
-        'Searching a symbolic-link subdirectory is not allowed.',
-      );
+    for (const segment of segments) {
+      signal?.throwIfAborted();
+      currentPath = path.join(currentPath, segment);
+      const segmentStats = await lstat(currentPath);
+
+      if (segmentStats.isSymbolicLink()) {
+        throw new TypeError(
+          'Searching a symbolic-link subdirectory is not allowed.',
+        );
+      }
     }
+
+    const targetStats = await lstat(target);
 
     if (!targetStats.isDirectory()) {
       throw new TypeError('subdirectory must point to an existing directory.');
     }
 
-    prefix = relativeTarget.split(path.sep).join('/');
+    prefix = segments.join('/');
   }
 
   const candidates = discovery.files.filter((filePath) => {
@@ -198,11 +198,31 @@ export async function searchRepository(
   let truncated = false;
 
   for (const relativePath of filesToSearch) {
+    signal?.throwIfAborted();
     filesSearched += 1;
 
     const absolutePath = path.join(root, ...relativePath.split('/'));
+
+    try {
+      const fileStats = await lstat(absolutePath);
+      if (fileStats.isSymbolicLink()) {
+        filesSkipped += 1;
+        warnings.push(
+          `Could not search ${relativePath}: Symbolic links are not allowed.`,
+        );
+        continue;
+      }
+    } catch (error) {
+      signal?.throwIfAborted();
+      const reason = error instanceof Error ? error.message : String(error);
+      filesSkipped += 1;
+      warnings.push(`Could not search ${relativePath}: ${reason}`);
+      continue;
+    }
+
     const content = await readTextFile(absolutePath, {
       maxBytes: maxFileBytes,
+      signal,
     });
 
     if (content.status !== 'ok') {
@@ -210,9 +230,13 @@ export async function searchRepository(
       warnings.push(`Could not search ${relativePath}: ${content.message}`);
       continue;
     }
+    if (truncated) continue;
 
     matcher.lastIndex = 0;
     let found: RegExpExecArray | null;
+    let line = 1;
+    let lineStart = 0;
+    let nextBreak = content.text.indexOf('\n');
 
     while ((found = matcher.exec(content.text)) !== null) {
       if (matches.length >= maxMatches) {
@@ -220,11 +244,21 @@ export async function searchRepository(
         break;
       }
 
-      matches.push(
-        createMatch(relativePath, content.text, found.index, found[0]),
-      );
+      while (nextBreak !== -1 && nextBreak < found.index) {
+        line += 1;
+        lineStart = nextBreak + 1;
+        nextBreak = content.text.indexOf('\n', lineStart);
+      }
+      matches.push({
+        path: relativePath,
+        index: found.index,
+        line,
+        column: found.index - lineStart + 1,
+        text: found[0],
+      });
     }
   }
+  signal?.throwIfAborted();
 
   warnings.sort(compareStrings);
 

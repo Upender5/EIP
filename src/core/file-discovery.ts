@@ -1,8 +1,12 @@
-import { readdir, readFile } from 'node:fs/promises';
+import type { Dirent } from 'node:fs';
+import { lstat, opendir } from 'node:fs/promises';
 import path from 'node:path';
 import ignore from 'ignore';
 
-import { resolveRepositoryPath } from './repository-path.js';
+import { readTextFile } from './file-content.js';
+import { resolveRepositoryDirectory } from './repository-path.js';
+
+const MAX_DISCOVERY_ENTRIES = 50_000;
 
 const DEFAULT_IGNORED_DIRECTORIES = new Set([
   '.git',
@@ -11,11 +15,39 @@ const DEFAULT_IGNORED_DIRECTORIES = new Set([
   'coverage',
   '.eip-cache',
   '.ollama',
+  '.aws',
+  '.ssh',
+  '.gnupg',
 ]);
+
+const DEFAULT_IGNORED_FILES = new Set([
+  '.env',
+  '.npmrc',
+  '.pypirc',
+  '.netrc',
+  'id_rsa',
+  'id_ed25519',
+  'id_ecdsa',
+  'id_dsa',
+]);
+
+const ALLOWED_ENV_TEMPLATES = new Set([
+  '.env.example',
+  '.env.sample',
+  '.env.template',
+  '.env.dist',
+]);
+
+const DEFAULT_IGNORED_EXTENSIONS = new Set(['.pem', '.key', '.p12', '.pfx']);
 
 type IgnoreMatcher = ReturnType<typeof ignore>;
 
 type IgnoreFileReader = (filePath: string) => Promise<string>;
+type DirectoryEntryReader = (
+  directoryPath: string,
+  remainingEntries: number,
+  signal?: AbortSignal,
+) => Promise<Dirent[]>;
 
 interface IgnoreLayer {
   basePath: string;
@@ -29,18 +61,39 @@ export interface FileDiscoveryResult {
 }
 
 export interface FileDiscoveryOptions {
-  /** * Allows tests to simulate ignore-file read failures. * Production calls use the standard filesystem reader. */
+  maxEntries?: number | undefined;
+  signal?: AbortSignal | undefined;
+  /**
+   * Allows tests to simulate ignore-file read failures.
+   * Production calls use the standard filesystem reader.
+   */
   readIgnoreFile?: IgnoreFileReader;
-}
-
-function toPosixPath(value: string): string {
-  return value.split(path.sep).join('/');
+  /**
+   * Allows tests to simulate directory traversal permission errors.
+   * Production calls use the standard filesystem directory reader.
+   */
+  readDirectory?: DirectoryEntryReader;
 }
 
 function comparePaths(left: string, right: string): number {
   if (left < right) return -1;
   if (left > right) return 1;
   return 0;
+}
+
+function isDefaultIgnoredFile(fileName: string): boolean {
+  const normalized = fileName.toLowerCase();
+
+  if (ALLOWED_ENV_TEMPLATES.has(normalized)) {
+    return false;
+  }
+
+  if (DEFAULT_IGNORED_FILES.has(normalized) || normalized.startsWith('.env.')) {
+    return true;
+  }
+
+  const extension = path.extname(normalized);
+  return DEFAULT_IGNORED_EXTENSIONS.has(extension);
 }
 
 function isIgnored(
@@ -73,27 +126,36 @@ async function loadIgnoreLayer(
   relativeDirectory: string,
   warnings: string[],
   readIgnoreFile: IgnoreFileReader,
+  signal?: AbortSignal,
 ): Promise<IgnoreLayer | undefined> {
   const ignorePath = path.join(absoluteDirectory, '.gitignore');
+  const relativeIgnorePath = relativeDirectory
+    ? `${relativeDirectory}/.gitignore`
+    : '.gitignore';
 
   let contents: string;
 
   try {
     contents = await readIgnoreFile(ignorePath);
   } catch (error) {
+    signal?.throwIfAborted();
     const code =
       typeof error === 'object' && error !== null && 'code' in error
         ? error.code
         : undefined;
 
     if (code !== 'ENOENT') {
-      warnings.push(
-        `Could not read ${toPosixPath(
-          path.relative(process.cwd(), ignorePath),
-        )}: ${String(error)}`,
-      );
+      const reason = error instanceof Error ? error.message : String(error);
+      warnings.push(`Could not read ${relativeIgnorePath}: ${reason}`);
     }
 
+    return undefined;
+  }
+
+  if (contents.includes('\0')) {
+    warnings.push(
+      `Could not parse ${relativeIgnorePath}: Ignore file contains NUL bytes.`,
+    );
     return undefined;
   }
 
@@ -101,10 +163,8 @@ async function loadIgnoreLayer(
 
   try {
     matcher.add(contents);
-  } catch (error) {
-    warnings.push(
-      `Could not parse ${relativeDirectory ? `${relativeDirectory}/` : ''}.gitignore: ${String(error)}`,
-    );
+  } catch {
+    warnings.push(`Could not parse ${relativeIgnorePath}.`);
     return undefined;
   }
 
@@ -115,48 +175,78 @@ export async function discoverFiles(
   inputPath: string,
   options: FileDiscoveryOptions = {},
 ): Promise<FileDiscoveryResult> {
-  const { root } = await resolveRepositoryPath(inputPath);
-  const readIgnoreFile = options.readIgnoreFile ?? defaultReadIgnoreFile;
+  const { signal } = options;
+  const maxEntries = options.maxEntries ?? MAX_DISCOVERY_ENTRIES;
+  if (
+    !Number.isSafeInteger(maxEntries) ||
+    maxEntries < 1 ||
+    maxEntries > MAX_DISCOVERY_ENTRIES
+  ) {
+    throw new RangeError(
+      `maxEntries must be an integer from 1 to ${MAX_DISCOVERY_ENTRIES}.`,
+    );
+  }
+  signal?.throwIfAborted();
+  const root = await resolveRepositoryDirectory(inputPath);
+  const readIgnoreFile =
+    options.readIgnoreFile ??
+    ((filePath) => defaultReadIgnoreFile(filePath, signal));
+  const readDirectory = options.readDirectory ?? defaultReadDirectory;
 
   const files: string[] = [];
   const warnings: string[] = [];
+  let remainingEntries = maxEntries;
+  let budgetExhausted = false;
 
   async function visit(
     absoluteDirectory: string,
     relativeDirectory: string,
     inheritedLayers: IgnoreLayer[],
   ): Promise<void> {
+    signal?.throwIfAborted();
+    if (budgetExhausted) return;
+
+    let entries: Dirent[];
+
+    try {
+      entries = await readDirectory(
+        absoluteDirectory,
+        remainingEntries,
+        signal,
+      );
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (relativeDirectory === '') {
+        throw error;
+      }
+
+      const reason = error instanceof Error ? error.message : String(error);
+      warnings.push(`Could not read directory ${relativeDirectory}: ${reason}`);
+      return;
+    }
+    signal?.throwIfAborted();
+
+    if (entries.length > remainingEntries) {
+      budgetExhausted = true;
+      return;
+    }
+    remainingEntries -= entries.length;
+
     const localLayer = await loadIgnoreLayer(
       absoluteDirectory,
       relativeDirectory,
       warnings,
       readIgnoreFile,
+      signal,
     );
-
     const layers = localLayer
       ? [...inheritedLayers, localLayer]
       : inheritedLayers;
 
-    let entries;
-
-    try {
-      entries = await readdir(absoluteDirectory, {
-        withFileTypes: true,
-      });
-    } catch (error) {
-      if (relativeDirectory === '') {
-        throw error;
-      }
-
-      warnings.push(
-        `Could not read directory ${relativeDirectory}: ${String(error)}`,
-      );
-      return;
-    }
-
     entries.sort((left, right) => comparePaths(left.name, right.name));
 
     for (const entry of entries) {
+      signal?.throwIfAborted();
       const absolutePath = path.join(absoluteDirectory, entry.name);
       const relativePath = relativeDirectory
         ? `${relativeDirectory}/${entry.name}`
@@ -169,7 +259,7 @@ export async function discoverFiles(
 
       if (entry.isDirectory()) {
         // Default exclusions cannot be overridden by .gitignore negation.
-        if (DEFAULT_IGNORED_DIRECTORIES.has(entry.name)) {
+        if (DEFAULT_IGNORED_DIRECTORIES.has(entry.name.toLowerCase())) {
           continue;
         }
 
@@ -181,13 +271,24 @@ export async function discoverFiles(
         continue;
       }
 
-      if (entry.isFile() && !isIgnored(relativePath, false, layers)) {
-        files.push(relativePath);
+      if (entry.isFile()) {
+        // Default secret exclusions cannot be overridden by .gitignore negation.
+        if (isDefaultIgnoredFile(entry.name)) {
+          continue;
+        }
+
+        if (!isIgnored(relativePath, false, layers)) {
+          files.push(relativePath);
+        }
       }
     }
   }
 
   await visit(root, '', []);
+  signal?.throwIfAborted();
+  if (budgetExhausted) {
+    warnings.push(`Discovery exceeded the ${maxEntries}-entry budget.`);
+  }
 
   files.sort(comparePaths);
   warnings.sort(comparePaths);
@@ -195,5 +296,33 @@ export async function discoverFiles(
   return { root, files, warnings };
 }
 
-const defaultReadIgnoreFile: IgnoreFileReader = async (filePath) =>
-  readFile(filePath, 'utf8');
+async function defaultReadIgnoreFile(
+  filePath: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  signal?.throwIfAborted();
+  if (!(await lstat(filePath)).isFile()) {
+    throw new Error('Ignore path is not a regular file.');
+  }
+  const content = await readTextFile(filePath, { maxBytes: 1_048_576, signal });
+  if (content.status === 'ok') return content.text;
+  // Keep the existing NUL-specific diagnostic for ignore rules.
+  if (content.status === 'binary') return '\0';
+  throw new Error(`Ignore file could not be read (${content.status}).`);
+}
+
+const defaultReadDirectory: DirectoryEntryReader = async (
+  directoryPath,
+  remainingEntries,
+  signal,
+) => {
+  const entries: Dirent[] = [];
+  const directory = await opendir(directoryPath);
+  for await (const entry of directory) {
+    signal?.throwIfAborted();
+    entries.push(entry);
+    // The additional entry establishes overflow without keeping the directory.
+    if (entries.length > remainingEntries) break;
+  }
+  return entries;
+};

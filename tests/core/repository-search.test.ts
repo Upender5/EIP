@@ -1,8 +1,17 @@
-﻿import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+﻿import {
+  mkdtemp,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { searchRepository } from '../../src/core/repository-search.js';
 
@@ -23,6 +32,7 @@ describe('searchRepository', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await rm(root, { recursive: true, force: true });
   });
 
@@ -107,6 +117,50 @@ describe('searchRepository', () => {
       index: 3,
       line: 1,
       column: 4,
+    });
+  });
+
+  it('D10 matches a Unicode query and reports UTF-16 positions', async () => {
+    await putFile('検索.txt', '😀 CAFÉ\ncafé');
+
+    const result = await searchRepository(root, 'café');
+
+    expect(result.complete).toBe(true);
+    expect(result.matches).toEqual([
+      { path: '検索.txt', index: 3, line: 1, column: 4, text: 'CAFÉ' },
+      { path: '検索.txt', index: 8, line: 2, column: 1, text: 'café' },
+    ]);
+  });
+
+  it('keeps a match at the first newline at column one', async () => {
+    await putFile('a.txt', '\nneedle\n');
+
+    const result = await searchRepository(root, '\nneedle');
+
+    expect(result.matches).toEqual([
+      { path: 'a.txt', index: 0, line: 1, column: 1, text: '\nneedle' },
+    ]);
+  });
+
+  it('C15 keeps searching when a discovered file is deleted', async () => {
+    const removed = path.join(root, 'gone.txt');
+    await putFile('gone.txt', 'needle');
+    await putFile('kept.txt', 'needle');
+
+    const result = await searchRepository(root, 'needle', {
+      readDirectory: async (directory) => {
+        const entries = await readdir(directory, { withFileTypes: true });
+        await unlink(removed);
+        return entries;
+      },
+    });
+
+    expect(result).toMatchObject({
+      matches: [{ path: 'kept.txt', text: 'needle' }],
+      filesSearched: 2,
+      filesSkipped: 1,
+      complete: false,
+      warnings: [expect.stringContaining('Could not search gone.txt')],
     });
   });
 
@@ -259,5 +313,138 @@ describe('searchRepository', () => {
     await expect(
       searchRepository(root, 'hit', { maxFileBytes: 10 * 1_048_576 + 1 }),
     ).rejects.toThrow('maxFileBytes');
+  });
+
+  it('rejects a requested subdirectory that is a symlink to a directory outside the repository', async (context) => {
+    const outsideRoot = await mkdtemp(
+      path.join(os.tmpdir(), 'eip-search-outside-'),
+    );
+
+    try {
+      await writeFile(
+        path.join(outsideRoot, 'outside-secret.ts'),
+        'needle',
+        'utf8',
+      );
+
+      try {
+        await symlink(outsideRoot, path.join(root, 'outside-link'), 'junction');
+      } catch {
+        context.skip();
+        return;
+      }
+
+      await expect(
+        searchRepository(root, 'needle', {
+          subdirectory: 'outside-link',
+        }),
+      ).rejects.toThrow();
+    } finally {
+      await rm(outsideRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('does not allow a requested subdirectory symlink to redirect search elsewhere inside the repository', async (context) => {
+    await putFile('actual/secret.ts', 'needle');
+    await putFile('requested/ordinary.ts', 'needle');
+
+    try {
+      await symlink(
+        path.join(root, 'actual'),
+        path.join(root, 'requested-link'),
+        'junction',
+      );
+    } catch {
+      context.skip();
+      return;
+    }
+
+    await expect(
+      searchRepository(root, 'needle', {
+        subdirectory: 'requested-link',
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('marks search complete: false when discovery reports an ignore-file warning', async () => {
+    await putFile('.gitignore', '*.log\n');
+    await putFile('app.ts', 'needle');
+
+    const result = await searchRepository(root, 'needle', {
+      readIgnoreFile: async () => {
+        throw new Error('Simulated ignore read error');
+      },
+    });
+
+    expect(result.matches).toHaveLength(1);
+    expect(result.warnings.some((w) => w.includes('.gitignore'))).toBe(true);
+    expect(result.complete).toBe(false);
+  });
+
+  it('marks search complete: false when permission is denied while traversing a subdirectory', async () => {
+    await putFile('accessible/app.ts', 'needle');
+    await putFile('restricted/hidden.ts', 'needle');
+
+    const result = await searchRepository(root, 'needle', {
+      readDirectory: async (directoryPath) => {
+        if (directoryPath.endsWith('restricted')) {
+          throw Object.assign(new Error('EACCES: permission denied'), {
+            code: 'EACCES',
+          });
+        }
+        return readdir(directoryPath, { withFileTypes: true });
+      },
+    });
+
+    expect(result.matches.map((match) => match.path)).toEqual([
+      'accessible/app.ts',
+    ]);
+    expect(
+      result.warnings.some((w) =>
+        w.includes('Could not read directory restricted'),
+      ),
+    ).toBe(true);
+    expect(result.complete).toBe(false);
+  });
+
+  it('does not search default secret files or leak skipped file contents in warnings', async () => {
+    await putFile('.env', 'SECRET_NEEDLE=needle');
+    await putFile('certs/private.key', 'needle');
+    await putFile('binary.bin', 'secret-token\0needle');
+    await putFile('src/app.ts', 'needle');
+
+    const result = await searchRepository(root, 'needle');
+
+    expect(result.matches.map((match) => match.path)).toEqual(['src/app.ts']);
+    expect(result.filesSkipped).toBe(1);
+    expect(result.complete).toBe(false);
+    expect(result.warnings.some((w) => w.includes('binary.bin'))).toBe(true);
+    expect(result.warnings.some((w) => w.includes('secret-token'))).toBe(false);
+  });
+
+  it('does not execute project scripts, modify repository files, or make network calls during search', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const packageJsonContent = JSON.stringify({
+      name: 'untrusted-repo',
+      scripts: {
+        preinstall: 'node -e "process.exit(1)"',
+        postinstall: 'node -e "process.exit(1)"',
+        test: 'node -e "process.exit(1)"',
+      },
+    });
+
+    await putFile('package.json', packageJsonContent);
+    await putFile('src/index.ts', 'export const target = "needle";');
+
+    const result = await searchRepository(root, 'needle');
+
+    expect(result.matches.map((match) => match.path)).toEqual(['src/index.ts']);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const afterEntries = await readdir(root);
+    expect(afterEntries.sort()).toEqual(['package.json', 'src']);
+    expect(await readFile(path.join(root, 'package.json'), 'utf8')).toBe(
+      packageJsonContent,
+    );
   });
 });

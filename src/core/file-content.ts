@@ -25,6 +25,7 @@ export type FileContentResult =
 
 export interface ReadTextFileOptions {
   maxBytes?: number;
+  signal?: AbortSignal | undefined;
 }
 
 type FileHandleReader = Pick<FileHandle, 'stat' | 'read' | 'close'>;
@@ -57,6 +58,8 @@ export async function readTextFile(
   options: ReadTextFileOptions = {},
   dependencies: ReadTextFileDependencies = {},
 ): Promise<FileContentResult> {
+  const { signal } = options;
+  signal?.throwIfAborted();
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
 
   if (!isValidPositiveInteger(maxBytes) || maxBytes > MAX_FILE_BYTES) {
@@ -74,6 +77,7 @@ export async function readTextFile(
   try {
     handle = await openFile(filePath);
   } catch (error) {
+    signal?.throwIfAborted();
     return failure(
       'unreadable',
       filePath,
@@ -83,7 +87,9 @@ export async function readTextFile(
   }
 
   try {
+    signal?.throwIfAborted();
     const before = await handle.stat();
+    signal?.throwIfAborted();
 
     if (!before.isFile()) {
       return failure(
@@ -108,6 +114,7 @@ export async function readTextFile(
     const buffer = Buffer.alloc(maxBytes + 1);
 
     while (totalBytesRead < buffer.length) {
+      signal?.throwIfAborted();
       const { bytesRead } = await handle.read(
         buffer,
         totalBytesRead,
@@ -121,6 +128,7 @@ export async function readTextFile(
 
       totalBytesRead += bytesRead;
     }
+    signal?.throwIfAborted();
 
     if (totalBytesRead > maxBytes) {
       return failure(
@@ -132,6 +140,7 @@ export async function readTextFile(
     }
 
     const after = await handle.stat();
+    signal?.throwIfAborted();
 
     if (
       before.size !== after.size ||
@@ -181,10 +190,11 @@ export async function readTextFile(
       bytesRead: totalBytesRead,
     };
   } catch (error) {
+    signal?.throwIfAborted();
     return failure(
       'unreadable',
       filePath,
-      0,
+      totalBytesRead,
       `Could not read file: ${String(error)}`,
     );
   } finally {

@@ -1,0 +1,1559 @@
+<div id="eip-roadmap-progress">
+  <h1>EIP progress tracker</h1>
+  <p class="text-muted">
+    Repository intelligence · Master Stage 4 · Checklist Stage 3
+  </p>
+
+  <div class="viz-grid eip-metrics">
+    <div>
+      <div class="eip-line">
+        <span>Verified roadmap stages</span
+        ><span id="eip-stage-count" class="tabular-nums"></span>
+      </div>
+      <div
+        id="eip-stage-meter"
+        class="progress"
+        role="progressbar"
+        aria-label="Verified roadmap stages"
+        aria-valuemin="0"
+        aria-valuemax="12"
+      >
+        <div class="progress-bar"></div>
+      </div>
+    </div>
+    <div>
+      <div class="eip-line">
+        <span>Repository checks</span
+        ><span id="eip-check-count" class="tabular-nums"></span>
+      </div>
+      <div
+        id="eip-check-meter"
+        class="progress"
+        role="progressbar"
+        aria-label="Verified repository checks"
+        aria-valuemin="0"
+        aria-valuemax="112"
+      >
+        <div class="progress-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="viz-row eip-action">
+    <span id="eip-next-label" aria-live="polite"></span>
+    <button id="eip-go-next" class="btn btn-primary" type="button">
+      Go to next check
+    </button>
+  </div>
+
+  <div class="viz-row eip-controls">
+    <div class="viz-row" role="group" aria-label="Tracker view">
+      <button
+        id="eip-show-checks"
+        class="btn"
+        aria-pressed="true"
+        type="button"
+      >
+        Repository checklist
+      </button>
+      <button
+        id="eip-show-roadmap"
+        class="btn"
+        aria-pressed="false"
+        type="button"
+      >
+        Master roadmap
+      </button>
+    </div>
+    <label id="eip-jump-label" class="form-label"
+      >Jump to category
+      <select id="eip-jump" class="form-select">
+        <option value="">Choose A–H</option>
+      </select>
+    </label>
+  </div>
+
+  <section id="eip-checklist" aria-label="Repository checklist"></section>
+  <section id="eip-roadmap" aria-label="Master roadmap" hidden>
+    <p class="text-small text-muted">
+      Stage progress counts milestone sign-offs.
+    </p>
+  </section>
+</div>
+
+<style>
+  #eip-roadmap-progress .eip-metrics,
+  #eip-roadmap-progress .eip-action,
+  #eip-roadmap-progress .eip-controls {
+    margin-block: var(--font-size-base);
+  }
+  #eip-roadmap-progress .eip-line,
+  #eip-roadmap-progress .eip-summary {
+    display: flex;
+    gap: calc(var(--font-size-base) * 0.5);
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  #eip-roadmap-progress .eip-line {
+    margin-bottom: calc(var(--font-size-base) * 0.4);
+  }
+  #eip-roadmap-progress details {
+    border-bottom: 1px solid var(--border);
+    padding-block: calc(var(--font-size-base) * 0.5);
+  }
+  #eip-roadmap-progress summary {
+    padding-block: calc(var(--font-size-base) * 0.35);
+  }
+  #eip-roadmap-progress .eip-summary {
+    display: inline-flex;
+    width: calc(100% - 1.4em);
+  }
+  #eip-roadmap-progress .eip-count {
+    flex: 0 0 auto;
+  }
+  #eip-roadmap-progress .eip-body {
+    display: grid;
+    gap: calc(var(--font-size-base) * 0.2);
+    margin-block: calc(var(--font-size-base) * 0.5);
+    margin-inline-start: var(--font-size-base);
+  }
+  #eip-roadmap-progress .eip-note {
+    margin-bottom: calc(var(--font-size-base) * 0.4);
+  }
+  #eip-roadmap-progress [hidden] {
+    display: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #eip-roadmap-progress .progress-bar {
+      transition: none;
+    }
+  }
+</style>
+
+<script type="application/json" id="eip-tracker-data">
+  {
+    "groups": [
+      {
+        "id": "A",
+        "name": "Input and paths",
+        "note": "",
+        "tasks": [
+          {
+            "id": "A1",
+            "label": "Existing Git repository",
+            "verified": true
+          },
+          {
+            "id": "A2",
+            "label": "Existing ordinary directory without Git",
+            "verified": true
+          },
+          {
+            "id": "A3",
+            "label": "Relative path",
+            "verified": true
+          },
+          {
+            "id": "A4",
+            "label": "Absolute path containing spaces",
+            "verified": true
+          },
+          {
+            "id": "A5",
+            "label": "Empty path argument",
+            "verified": true
+          },
+          {
+            "id": "A6",
+            "label": "Path does not exist",
+            "verified": true
+          },
+          {
+            "id": "A7",
+            "label": "Path points to a regular file",
+            "verified": true
+          },
+          {
+            "id": "A8",
+            "label": "Path points to a directory with restricted access",
+            "verified": true
+          },
+          {
+            "id": "A9",
+            "label": "Path contains Unicode characters",
+            "verified": true
+          },
+          {
+            "id": "A10",
+            "label": "Repository root is the current directory",
+            "verified": true
+          },
+          {
+            "id": "A11",
+            "label": "Nested directory is selected as the scan root",
+            "verified": true
+          }
+        ]
+      },
+      {
+        "id": "B",
+        "name": "File discovery and ignore rules",
+        "note": "The ignored-directory junction fixture passed on Windows.",
+        "tasks": [
+          {
+            "id": "B1",
+            "label": "Empty directory",
+            "verified": true
+          },
+          {
+            "id": "B2",
+            "label": "Single file",
+            "verified": true
+          },
+          {
+            "id": "B3",
+            "label": "Nested directories",
+            "verified": true
+          },
+          {
+            "id": "B4",
+            "label": "Large directory tree",
+            "verified": true
+          },
+          {
+            "id": "B5",
+            "label": "Hidden files",
+            "verified": true
+          },
+          {
+            "id": "B6",
+            "label": "Files with no extension",
+            "verified": true
+          },
+          {
+            "id": "B7",
+            "label": "Multiple extensions and case variants",
+            "verified": true
+          },
+          {
+            "id": "B8",
+            "label": "Default ignored directories",
+            "verified": true
+          },
+          {
+            "id": "B9",
+            "label": "Nested .gitignore rules",
+            "verified": true
+          },
+          {
+            "id": "B10",
+            "label": "Negated ignore pattern",
+            "verified": true
+          },
+          {
+            "id": "B11",
+            "label": "Malformed ignore file",
+            "verified": true
+          },
+          {
+            "id": "B12",
+            "label": "Ignore file changed between scans",
+            "verified": true
+          },
+          {
+            "id": "B13",
+            "label": "Ignored directory contains symlinks",
+            "verified": true
+          },
+          {
+            "id": "B14",
+            "label": "Deterministic ordering across repeated scans",
+            "verified": true
+          }
+        ]
+      },
+      {
+        "id": "C",
+        "name": "File content and limits",
+        "note": "Includes denied reads and file removal during search.",
+        "tasks": [
+          {
+            "id": "C1",
+            "label": "Empty file",
+            "verified": true
+          },
+          {
+            "id": "C2",
+            "label": "One-line file",
+            "verified": true
+          },
+          {
+            "id": "C3",
+            "label": "Multi-line file",
+            "verified": true
+          },
+          {
+            "id": "C4",
+            "label": "Match on first line",
+            "verified": true
+          },
+          {
+            "id": "C5",
+            "label": "Match on final line",
+            "verified": true
+          },
+          {
+            "id": "C6",
+            "label": "Multiple matches on one line",
+            "verified": true
+          },
+          {
+            "id": "C7",
+            "label": "Multiple matches across lines",
+            "verified": true
+          },
+          {
+            "id": "C8",
+            "label": "UTF-8 text",
+            "verified": true
+          },
+          {
+            "id": "C9",
+            "label": "UTF-8 BOM",
+            "verified": true
+          },
+          {
+            "id": "C10",
+            "label": "CRLF and LF line endings",
+            "verified": true
+          },
+          {
+            "id": "C11",
+            "label": "Invalid UTF-8 bytes",
+            "verified": true
+          },
+          {
+            "id": "C12",
+            "label": "Binary file",
+            "verified": true
+          },
+          {
+            "id": "C13",
+            "label": "File over the configured size limit",
+            "verified": true
+          },
+          {
+            "id": "C14",
+            "label": "Unreadable file",
+            "verified": true
+          },
+          {
+            "id": "C15",
+            "label": "File deleted during scan",
+            "verified": true
+          },
+          {
+            "id": "C16",
+            "label": "File changed during scan",
+            "verified": true
+          },
+          {
+            "id": "C17",
+            "label": "Very long line",
+            "verified": true
+          },
+          {
+            "id": "C18",
+            "label": "Large number of matches",
+            "verified": true
+          }
+        ]
+      },
+      {
+        "id": "D",
+        "name": "Search semantics",
+        "note": "Regex and case-sensitive options are covered at the core level.",
+        "tasks": [
+          {
+            "id": "D1",
+            "label": "Exact literal match",
+            "verified": true
+          },
+          {
+            "id": "D2",
+            "label": "Case-insensitive match",
+            "verified": true
+          },
+          {
+            "id": "D3",
+            "label": "Case-sensitive option",
+            "verified": true
+          },
+          {
+            "id": "D4",
+            "label": "Regex search, if enabled",
+            "verified": true
+          },
+          {
+            "id": "D5",
+            "label": "Invalid regex",
+            "verified": true
+          },
+          {
+            "id": "D6",
+            "label": "Empty query",
+            "verified": true
+          },
+          {
+            "id": "D7",
+            "label": "Whitespace-only query",
+            "verified": true
+          },
+          {
+            "id": "D8",
+            "label": "Query containing regex metacharacters in literal mode",
+            "verified": true
+          },
+          {
+            "id": "D9",
+            "label": "No matches",
+            "verified": true
+          },
+          {
+            "id": "D10",
+            "label": "Unicode query",
+            "verified": true
+          },
+          {
+            "id": "D11",
+            "label": "Overlapping-looking matches",
+            "verified": true
+          },
+          {
+            "id": "D12",
+            "label": "Multiline content",
+            "verified": true
+          },
+          {
+            "id": "D13",
+            "label": "Maximum results limit",
+            "verified": true
+          },
+          {
+            "id": "D14",
+            "label": "Stable result ordering",
+            "verified": true
+          },
+          {
+            "id": "D15",
+            "label": "Paths with spaces",
+            "verified": true
+          },
+          {
+            "id": "D16",
+            "label": "Search restricted to a subdirectory",
+            "verified": true
+          }
+        ]
+      },
+      {
+        "id": "E",
+        "name": "Security and filesystem safety",
+        "note": "File-link logic passed with simulated metadata. Native E1 and E2 remain open because Windows returned EPERM. Recognized credential locations are covered.",
+        "tasks": [
+          {
+            "id": "E1",
+            "label": "Symlink to a file inside root",
+            "verified": false
+          },
+          {
+            "id": "E2",
+            "label": "Symlink to a file outside root",
+            "verified": false
+          },
+          {
+            "id": "E3",
+            "label": "Symlink to a directory inside root",
+            "verified": true
+          },
+          {
+            "id": "E4",
+            "label": "Symlink to a directory outside root",
+            "verified": true
+          },
+          {
+            "id": "E5",
+            "label": "Symlink loop",
+            "verified": true
+          },
+          {
+            "id": "E6",
+            "label": "Permission denied while traversing",
+            "verified": true
+          },
+          {
+            "id": "E7",
+            "label": "Path traversal attempt",
+            "verified": true
+          },
+          {
+            "id": "E8",
+            "label": "Ignore rules cannot expose excluded paths accidentally",
+            "verified": true
+          },
+          {
+            "id": "E9",
+            "label": "No shell command execution",
+            "verified": true
+          },
+          {
+            "id": "E10",
+            "label": "No package scripts or build tools executed",
+            "verified": true
+          },
+          {
+            "id": "E11",
+            "label": "No writes inside target repository",
+            "verified": true
+          },
+          {
+            "id": "E12",
+            "label": "No network calls",
+            "verified": true
+          },
+          {
+            "id": "E13",
+            "label": "No secret values printed by default",
+            "verified": true
+          }
+        ]
+      },
+      {
+        "id": "F",
+        "name": "Technology detection",
+        "note": "All 16 scenarios verified. Published in commit 5e39b17.",
+        "tasks": [
+          {
+            "id": "F1",
+            "label": "package.json",
+            "verified": true
+          },
+          {
+            "id": "F2",
+            "label": "package-lock.json",
+            "verified": true
+          },
+          {
+            "id": "F3",
+            "label": "tsconfig.json",
+            "verified": true
+          },
+          {
+            "id": "F4",
+            "label": "pyproject.toml",
+            "verified": true
+          },
+          {
+            "id": "F5",
+            "label": "requirements.txt",
+            "verified": true
+          },
+          {
+            "id": "F6",
+            "label": "Cargo.toml",
+            "verified": true
+          },
+          {
+            "id": "F7",
+            "label": "go.mod",
+            "verified": true
+          },
+          {
+            "id": "F8",
+            "label": "pom.xml",
+            "verified": true
+          },
+          {
+            "id": "F9",
+            "label": "build.gradle",
+            "verified": true
+          },
+          {
+            "id": "F10",
+            "label": "Dockerfile",
+            "verified": true
+          },
+          {
+            "id": "F11",
+            "label": "docker-compose.yml",
+            "verified": true
+          },
+          {
+            "id": "F12",
+            "label": "GitHub Actions workflow",
+            "verified": true
+          },
+          {
+            "id": "F13",
+            "label": "Multiple ecosystems in one repository",
+            "verified": true
+          },
+          {
+            "id": "F14",
+            "label": "Manifest with malformed JSON or YAML",
+            "verified": true
+          },
+          {
+            "id": "F15",
+            "label": "Manifest declares technology but source files are absent",
+            "verified": true
+          },
+          {
+            "id": "F16",
+            "label": "Unknown manifest or file type",
+            "verified": true
+          }
+        ]
+      },
+      {
+        "id": "G",
+        "name": "Output, errors, and CLI",
+        "note": "All 13 checks are verified, including complete and partial JSON for scan, search, and detect.",
+        "tasks": [
+          {
+            "id": "G1",
+            "label": "Human-readable output",
+            "verified": true
+          },
+          {
+            "id": "G2",
+            "label": "Valid JSON output",
+            "verified": true
+          },
+          {
+            "id": "G3",
+            "label": "JSON output when some files fail",
+            "verified": true
+          },
+          {
+            "id": "G4",
+            "label": "Correct exit code on success",
+            "verified": true
+          },
+          {
+            "id": "G5",
+            "label": "Correct exit code on invalid path",
+            "verified": true
+          },
+          {
+            "id": "G6",
+            "label": "Correct exit code on fatal error",
+            "verified": true
+          },
+          {
+            "id": "G7",
+            "label": "Warnings do not become false successes",
+            "verified": true
+          },
+          {
+            "id": "G8",
+            "label": "Help output for each command",
+            "verified": true
+          },
+          {
+            "id": "G9",
+            "label": "Missing required query argument",
+            "verified": true
+          },
+          {
+            "id": "G10",
+            "label": "Unknown CLI option",
+            "verified": true
+          },
+          {
+            "id": "G11",
+            "label": "Output contains no ANSI escapes when non-interactive",
+            "verified": true
+          },
+          {
+            "id": "G12",
+            "label": "Broken pipe or interrupted output",
+            "verified": true
+          },
+          {
+            "id": "G13",
+            "label": "Error messages are actionable",
+            "verified": true
+          }
+        ]
+      },
+      {
+        "id": "H",
+        "name": "Reliability and performance",
+        "note": "Verified entry-budget overflow, cancellation, concurrent changes, strict rejection handling, and JSON paths.",
+        "tasks": [
+          {
+            "id": "H1",
+            "label": "Repeated scan produces same results",
+            "verified": true
+          },
+          {
+            "id": "H2",
+            "label": "Scan does not follow directory cycles",
+            "verified": true
+          },
+          {
+            "id": "H3",
+            "label": "Large repository completes within a defined budget",
+            "verified": true
+          },
+          {
+            "id": "H4",
+            "label": "Memory remains bounded for large files",
+            "verified": true
+          },
+          {
+            "id": "H5",
+            "label": "Cancellation or interruption behaves predictably",
+            "verified": true
+          },
+          {
+            "id": "H6",
+            "label": "Concurrent file changes do not crash the scan",
+            "verified": true
+          },
+          {
+            "id": "H7",
+            "label": "Search result count respects limits",
+            "verified": true
+          },
+          {
+            "id": "H8",
+            "label": "No unhandled promise rejection",
+            "verified": true
+          },
+          {
+            "id": "H9",
+            "label": "Windows path separators are correct",
+            "verified": true
+          },
+          {
+            "id": "H10",
+            "label": "Spaces and Unicode survive JSON serialization",
+            "verified": true
+          },
+          {
+            "id": "H11",
+            "label": "Existing EIP tests and quality checks still pass",
+            "verified": true
+          }
+        ]
+      }
+    ],
+    "roadmap": [
+      {
+        "id": "stage-0",
+        "number": 0,
+        "name": "Local AI foundation",
+        "scope": "Ollama and Qwen model",
+        "verified": true,
+        "tasks": []
+      },
+      {
+        "id": "stage-1",
+        "number": 1,
+        "name": "CLI foundation",
+        "scope": "Node.js, TypeScript, Git, tooling, tests, quality checks",
+        "verified": true,
+        "tasks": []
+      },
+      {
+        "id": "stage-2",
+        "number": 2,
+        "name": "CLI development",
+        "scope": "Resolve design questions and establish CLI capabilities",
+        "verified": false,
+        "tasks": [
+          {
+            "id": "S2-1",
+            "label": "Finalize CLI command structure and conventions.",
+            "verified": false
+          },
+          {
+            "id": "S2-2",
+            "label": "Define command input/output contracts.",
+            "verified": false
+          },
+          {
+            "id": "S2-3",
+            "label": "Establish consistent error handling and exit codes.",
+            "verified": false
+          },
+          {
+            "id": "S2-4",
+            "label": "Define configuration and default behavior.",
+            "verified": false
+          },
+          {
+            "id": "S2-5",
+            "label": "Add CLI integration tests.",
+            "verified": false
+          },
+          {
+            "id": "S2-6",
+            "label": "Document CLI usage and help output.",
+            "verified": false
+          },
+          {
+            "id": "S2-7",
+            "label": "Verify command behavior on Windows.",
+            "verified": false
+          }
+        ]
+      },
+      {
+        "id": "stage-3",
+        "number": 3,
+        "name": "Environment diagnostics",
+        "scope": "Diagnose machine, tools, versions, and dependencies",
+        "verified": false,
+        "tasks": [
+          {
+            "id": "S3-1",
+            "label": "Detect Windows and operating system details.",
+            "verified": false
+          },
+          {
+            "id": "S3-2",
+            "label": "Detect Node.js and npm versions.",
+            "verified": true
+          },
+          {
+            "id": "S3-3",
+            "label": "Detect Git and GitHub CLI.",
+            "verified": false
+          },
+          {
+            "id": "S3-4",
+            "label": "Detect Docker availability and version.",
+            "verified": false
+          },
+          {
+            "id": "S3-5",
+            "label": "Detect Ollama availability and version.",
+            "verified": true
+          },
+          {
+            "id": "S3-6",
+            "label": "Detect configured local models.",
+            "verified": false
+          },
+          {
+            "id": "S3-7",
+            "label": "Check required directories and permissions.",
+            "verified": false
+          },
+          {
+            "id": "S3-8",
+            "label": "Report missing dependencies and incompatible versions.",
+            "verified": true
+          },
+          {
+            "id": "S3-9",
+            "label": "Produce human-readable diagnostic output.",
+            "verified": true
+          },
+          {
+            "id": "S3-10",
+            "label": "Test missing tools, command failures, and timeouts.",
+            "verified": false
+          }
+        ]
+      },
+      {
+        "id": "stage-4",
+        "number": 4,
+        "name": "Repository intelligence",
+        "scope": "Repository scanning, discovery, search, technology detection",
+        "verified": false,
+        "tasks": [
+          {
+            "id": "S4-1",
+            "label": "Complete Category D review.",
+            "verified": false
+          },
+          {
+            "id": "S4-2",
+            "label": "Complete Category E security review.",
+            "verified": false
+          },
+          {
+            "id": "S4-3",
+            "label": "Implement Category F technology detection.",
+            "verified": true
+          },
+          {
+            "id": "S4-4",
+            "label": "Integrate repository discovery, search, and detection.",
+            "verified": false
+          },
+          {
+            "id": "S4-5",
+            "label": "Design a unified repository-analysis result.",
+            "verified": false
+          },
+          {
+            "id": "S4-6",
+            "label": "Support multiple languages and ecosystems.",
+            "verified": true
+          },
+          {
+            "id": "S4-7",
+            "label": "Add repository structure summaries.",
+            "verified": false
+          },
+          {
+            "id": "S4-8",
+            "label": "Add analysis completeness and evidence reporting.",
+            "verified": false
+          },
+          {
+            "id": "S4-9",
+            "label": "Test against representative repositories.",
+            "verified": false
+          }
+        ]
+      },
+      {
+        "id": "stage-5",
+        "number": 5,
+        "name": "Local AI integration",
+        "scope": "Ollama integration and model interaction",
+        "verified": false,
+        "tasks": [
+          {
+            "id": "S5-1",
+            "label": "Design the model-provider interface.",
+            "verified": false
+          },
+          {
+            "id": "S5-2",
+            "label": "Connect to the local Ollama API.",
+            "verified": false
+          },
+          {
+            "id": "S5-3",
+            "label": "Detect available models.",
+            "verified": false
+          },
+          {
+            "id": "S5-4",
+            "label": "Send prompts and receive responses.",
+            "verified": false
+          },
+          {
+            "id": "S5-5",
+            "label": "Handle streaming responses.",
+            "verified": false
+          },
+          {
+            "id": "S5-6",
+            "label": "Handle connection failures and timeouts.",
+            "verified": false
+          },
+          {
+            "id": "S5-7",
+            "label": "Validate model responses.",
+            "verified": false
+          },
+          {
+            "id": "S5-8",
+            "label": "Implement context and token limits.",
+            "verified": false
+          },
+          {
+            "id": "S5-9",
+            "label": "Test using qwen3.5:2b.",
+            "verified": false
+          }
+        ]
+      },
+      {
+        "id": "stage-6",
+        "number": 6,
+        "name": "AI engineering workflows",
+        "scope": "Planning, controlled file tools, code implementation",
+        "verified": false,
+        "tasks": [
+          {
+            "id": "S6-1",
+            "label": "Convert user requirements into structured tasks.",
+            "verified": false
+          },
+          {
+            "id": "S6-2",
+            "label": "Gather relevant repository context.",
+            "verified": false
+          },
+          {
+            "id": "S6-3",
+            "label": "Generate implementation plans.",
+            "verified": false
+          },
+          {
+            "id": "S6-4",
+            "label": "Define controlled file-reading tools.",
+            "verified": false
+          },
+          {
+            "id": "S6-5",
+            "label": "Define controlled file-writing tools.",
+            "verified": false
+          },
+          {
+            "id": "S6-6",
+            "label": "Add file-change previews.",
+            "verified": false
+          },
+          {
+            "id": "S6-7",
+            "label": "Require approval before sensitive changes.",
+            "verified": false
+          },
+          {
+            "id": "S6-8",
+            "label": "Implement task execution.",
+            "verified": false
+          },
+          {
+            "id": "S6-9",
+            "label": "Track task progress and failures.",
+            "verified": false
+          },
+          {
+            "id": "S6-10",
+            "label": "Verify generated changes.",
+            "verified": false
+          }
+        ]
+      },
+      {
+        "id": "stage-7",
+        "number": 7,
+        "name": "Quality and safety",
+        "scope": "Testing, code review, Git safety, human approval",
+        "verified": false,
+        "tasks": [
+          {
+            "id": "S7-1",
+            "label": "Integrate automated testing workflows.",
+            "verified": false
+          },
+          {
+            "id": "S7-2",
+            "label": "Review TypeScript and other supported code.",
+            "verified": false
+          },
+          {
+            "id": "S7-3",
+            "label": "Add static analysis.",
+            "verified": false
+          },
+          {
+            "id": "S7-4",
+            "label": "Add security vulnerability checks.",
+            "verified": false
+          },
+          {
+            "id": "S7-5",
+            "label": "Detect accidental secrets.",
+            "verified": false
+          },
+          {
+            "id": "S7-6",
+            "label": "Review dependency risks.",
+            "verified": false
+          },
+          {
+            "id": "S7-7",
+            "label": "Implement Git branch and diff safeguards.",
+            "verified": false
+          },
+          {
+            "id": "S7-8",
+            "label": "Require approval for risky operations.",
+            "verified": false
+          },
+          {
+            "id": "S7-9",
+            "label": "Record actions and decisions.",
+            "verified": false
+          },
+          {
+            "id": "S7-10",
+            "label": "Test failure recovery and rollback behavior.",
+            "verified": false
+          }
+        ]
+      },
+      {
+        "id": "stage-8",
+        "number": 8,
+        "name": "Engineering knowledge and GitHub",
+        "scope": "GitHub integration, project memory, retrieval",
+        "verified": false,
+        "tasks": [
+          {
+            "id": "S8-1",
+            "label": "Integrate GitHub authentication securely.",
+            "verified": false
+          },
+          {
+            "id": "S8-2",
+            "label": "Inspect repositories and branches.",
+            "verified": false
+          },
+          {
+            "id": "S8-3",
+            "label": "Read issues and pull requests.",
+            "verified": false
+          },
+          {
+            "id": "S8-4",
+            "label": "Create controlled GitHub workflows.",
+            "verified": false
+          },
+          {
+            "id": "S8-5",
+            "label": "Design project-specific memory.",
+            "verified": false
+          },
+          {
+            "id": "S8-6",
+            "label": "Evaluate retrieval and indexing.",
+            "verified": false
+          },
+          {
+            "id": "S8-7",
+            "label": "Integrate existing Engineering Knowledge Base research.",
+            "verified": false
+          },
+          {
+            "id": "S8-8",
+            "label": "Implement technology records and evidence.",
+            "verified": false
+          },
+          {
+            "id": "S8-9",
+            "label": "Implement lifecycle verification and scoring.",
+            "verified": false
+          },
+          {
+            "id": "S8-10",
+            "label": "Implement questionnaires and recommendations.",
+            "verified": false
+          },
+          {
+            "id": "S8-11",
+            "label": "Generate engineering documentation.",
+            "verified": false
+          }
+        ]
+      },
+      {
+        "id": "stage-9",
+        "number": 9,
+        "name": "Orchestration",
+        "scope": "Workflow orchestration and specialized agents",
+        "verified": false,
+        "tasks": [
+          {
+            "id": "S9-1",
+            "label": "Define workflow execution models.",
+            "verified": false
+          },
+          {
+            "id": "S9-2",
+            "label": "Define task dependencies.",
+            "verified": false
+          },
+          {
+            "id": "S9-3",
+            "label": "Implement workflow state tracking.",
+            "verified": false
+          },
+          {
+            "id": "S9-4",
+            "label": "Support retries and failure recovery.",
+            "verified": false
+          },
+          {
+            "id": "S9-5",
+            "label": "Introduce specialized agents where justified.",
+            "verified": false
+          },
+          {
+            "id": "S9-6",
+            "label": "Define agent communication contracts.",
+            "verified": false
+          },
+          {
+            "id": "S9-7",
+            "label": "Add resource and permission controls.",
+            "verified": false
+          },
+          {
+            "id": "S9-8",
+            "label": "Test multi-step workflows.",
+            "verified": false
+          }
+        ]
+      },
+      {
+        "id": "stage-10",
+        "number": 10,
+        "name": "Platform and deployment",
+        "scope": "Dashboard, Docker, optional AWS infrastructure",
+        "verified": false,
+        "tasks": [
+          {
+            "id": "S10-1",
+            "label": "Design the web dashboard.",
+            "verified": false
+          },
+          {
+            "id": "S10-2",
+            "label": "Implement backend API integration.",
+            "verified": false
+          },
+          {
+            "id": "S10-3",
+            "label": "Display repository analysis.",
+            "verified": false
+          },
+          {
+            "id": "S10-4",
+            "label": "Display task and workflow status.",
+            "verified": false
+          },
+          {
+            "id": "S10-5",
+            "label": "Display recommendations and evidence.",
+            "verified": false
+          },
+          {
+            "id": "S10-6",
+            "label": "Implement user and permission management.",
+            "verified": false
+          },
+          {
+            "id": "S10-7",
+            "label": "Containerize EIP using Docker.",
+            "verified": false
+          },
+          {
+            "id": "S10-8",
+            "label": "Define deployment configuration.",
+            "verified": false
+          },
+          {
+            "id": "S10-9",
+            "label": "Evaluate optional AWS infrastructure.",
+            "verified": false
+          },
+          {
+            "id": "S10-10",
+            "label": "Review cloud cost, security, and operational requirements.",
+            "verified": false
+          }
+        ]
+      },
+      {
+        "id": "stage-11",
+        "number": 11,
+        "name": "Controlled validation",
+        "scope": "Test EIP against a controlled repository before important projects",
+        "verified": false,
+        "tasks": [
+          {
+            "id": "S11-1",
+            "label": "Select a disposable test repository.",
+            "verified": false
+          },
+          {
+            "id": "S11-2",
+            "label": "Test repository analysis.",
+            "verified": false
+          },
+          {
+            "id": "S11-3",
+            "label": "Test technology detection.",
+            "verified": false
+          },
+          {
+            "id": "S11-4",
+            "label": "Test requirement understanding.",
+            "verified": false
+          },
+          {
+            "id": "S11-5",
+            "label": "Test planning and implementation.",
+            "verified": false
+          },
+          {
+            "id": "S11-6",
+            "label": "Test automated validation.",
+            "verified": false
+          },
+          {
+            "id": "S11-7",
+            "label": "Test security review.",
+            "verified": false
+          },
+          {
+            "id": "S11-8",
+            "label": "Test Git safeguards and approvals.",
+            "verified": false
+          },
+          {
+            "id": "S11-9",
+            "label": "Evaluate reliability and failure recovery.",
+            "verified": false
+          },
+          {
+            "id": "S11-10",
+            "label": "Document limitations and improvements.",
+            "verified": false
+          },
+          {
+            "id": "S11-11",
+            "label": "Approve readiness before using EIP on important repositories such as InvestIQ.",
+            "verified": false
+          }
+        ]
+      }
+    ]
+  }
+</script>
+
+<script>
+  (() => {
+    const root = document.getElementById('eip-roadmap-progress');
+    const element = (id) => root.querySelector('#' + id);
+    const { groups, roadmap } = JSON.parse(
+      document.getElementById('eip-tracker-data').textContent,
+    );
+    const scenarios = groups.flatMap((group) => group.tasks);
+    const items = new Map(
+      [
+        ...scenarios,
+        ...roadmap,
+        ...roadmap.flatMap((stage) => stage.tasks),
+      ].map((item) => [item.id, item]),
+    );
+    const priority = [
+      ...new Set(['G2', 'G3', ...scenarios.map((item) => item.id)]),
+    ];
+    const overrides = new Map();
+    const inputs = new Map();
+    const categoryDetails = new Map();
+    const counters = [];
+    let view = 'checklist';
+    let next = null;
+
+    function node(tag, className, text) {
+      const output = document.createElement(tag);
+      if (className) output.className = className;
+      if (text) output.textContent = text;
+      return output;
+    }
+
+    function checked(item) {
+      return overrides.get(item.id) ?? item.verified;
+    }
+
+    function restore(widgetState) {
+      overrides.clear();
+      const saved = widgetState?.privateContent;
+      if (saved?.version === 1) {
+        for (const [id, value] of Object.entries(saved.overrides ?? {})) {
+          if (items.has(id) && typeof value === 'boolean')
+            overrides.set(id, value);
+        }
+        view = saved.view === 'roadmap' ? 'roadmap' : 'checklist';
+      }
+    }
+
+    function save() {
+      if (!window.openai?.setWidgetState) return;
+      window.openai
+        .setWidgetState({
+          modelContent: {
+            completedStages: roadmap.filter(checked).length,
+            verifiedRepositoryChecks: scenarios.filter(checked).length,
+            nextCheck: next ? { id: next.id, label: next.label } : null,
+          },
+          privateContent: {
+            version: 1,
+            view,
+            overrides: Object.fromEntries(overrides),
+          },
+        })
+        .catch(() => {});
+    }
+
+    function selectView(value) {
+      view = value;
+      const onChecklist = view === 'checklist';
+      element('eip-checklist').hidden = !onChecklist;
+      element('eip-roadmap').hidden = onChecklist;
+      element('eip-jump-label').hidden = !onChecklist;
+      element('eip-show-checks').setAttribute(
+        'aria-pressed',
+        String(onChecklist),
+      );
+      element('eip-show-roadmap').setAttribute(
+        'aria-pressed',
+        String(!onChecklist),
+      );
+    }
+
+    function updateMeter(id, value, total) {
+      const meter = element(id);
+      meter.setAttribute('aria-valuenow', String(value));
+      meter.firstElementChild.style.width = (value / total) * 100 + '%';
+    }
+
+    function refresh() {
+      for (const [id, input] of inputs) input.checked = checked(items.get(id));
+      for (const { count, taskList, stage } of counters) {
+        const verified = taskList.filter(checked).length;
+        count.textContent = stage
+          ? [
+              checked(stage) ? 'Verified' : 'Open',
+              taskList.length ? verified + '/' + taskList.length : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : verified + ' / ' + taskList.length;
+      }
+      const stageCount = roadmap.filter(checked).length;
+      const checkCount = scenarios.filter(checked).length;
+      element('eip-stage-count').textContent =
+        stageCount + ' / ' + roadmap.length;
+      element('eip-check-count').textContent =
+        checkCount + ' / ' + scenarios.length;
+      updateMeter('eip-stage-meter', stageCount, roadmap.length);
+      updateMeter('eip-check-meter', checkCount, scenarios.length);
+      next =
+        priority.map((id) => items.get(id)).find((item) => !checked(item)) ??
+        null;
+      element('eip-next-label').textContent = next
+        ? 'Next · ' + next.id + ' ' + next.label
+        : 'All repository checks recorded';
+      element('eip-go-next').disabled = !next;
+    }
+
+    function checkbox(item, label, showId = false) {
+      const wrapper = node('label', 'form-check');
+      const input = node('input', 'form-check-input');
+      input.type = 'checkbox';
+      inputs.set(item.id, input);
+      input.addEventListener('change', () => {
+        if (input.checked === item.verified) overrides.delete(item.id);
+        else overrides.set(item.id, input.checked);
+        refresh();
+        save();
+      });
+      wrapper.append(
+        input,
+        node(
+          'span',
+          'form-check-label',
+          showId ? item.id + ' · ' + label : label,
+        ),
+      );
+      return wrapper;
+    }
+
+    function section(title, note, taskList, stage) {
+      const details = node('details');
+      const summary = node('summary', 'cursor-interaction');
+      const line = node('span', 'eip-summary');
+      const count = node('span', 'eip-count tabular-nums text-muted');
+      line.append(node('span', '', title), count);
+      summary.append(line);
+      details.append(summary);
+      const body = node('div', 'eip-body');
+      if (note) body.append(node('p', 'eip-note text-small text-muted', note));
+      if (stage) body.append(checkbox(stage, 'Stage verified and signed off'));
+      for (const task of taskList)
+        body.append(checkbox(task, task.label, !stage));
+      details.append(body);
+      counters.push({ count, taskList, stage });
+      return details;
+    }
+
+    function jumpToCategory(id, task) {
+      selectView('checklist');
+      const details = categoryDetails.get(id);
+      if (!details) return;
+      details.open = true;
+      const target = task
+        ? inputs.get(task.id)
+        : details.querySelector('summary');
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'nearest' });
+    }
+
+    for (const group of groups) {
+      const title = group.id + ' · ' + group.name;
+      const details = section(title, group.note, group.tasks);
+      categoryDetails.set(group.id, details);
+      element('eip-checklist').append(details);
+      const option = node('option', '', title);
+      option.value = group.id;
+      element('eip-jump').append(option);
+    }
+    for (const stage of roadmap) {
+      element('eip-roadmap').append(
+        section(
+          'Stage ' + stage.number + ' · ' + stage.name,
+          stage.scope,
+          stage.tasks,
+          stage,
+        ),
+      );
+    }
+
+    element('eip-go-next').addEventListener('click', () => {
+      if (!next) return;
+      jumpToCategory(next.id[0], next);
+      save();
+    });
+    element('eip-show-checks').addEventListener('click', () => {
+      selectView('checklist');
+      save();
+    });
+    element('eip-show-roadmap').addEventListener('click', () => {
+      selectView('roadmap');
+      save();
+    });
+    element('eip-jump').addEventListener('change', (event) => {
+      jumpToCategory(event.target.value);
+      event.target.value = '';
+    });
+
+    restore(window.openai?.widgetState);
+    selectView(view);
+    refresh();
+    if (next) categoryDetails.get(next.id[0]).open = true;
+    window.addEventListener('openai:set_globals', (event) => {
+      const globals = event.detail?.globals;
+      if (!globals || !Object.hasOwn(globals, 'widgetState')) return;
+      restore(globals.widgetState);
+      selectView(view);
+      refresh();
+    });
+  })();
+</script>

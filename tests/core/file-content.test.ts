@@ -150,6 +150,29 @@ describe('readTextFile', () => {
     expect(result.status).toBe('unreadable');
   });
 
+  it('C14 reports a denied file as unreadable', async () => {
+    const denied = Object.assign(new Error('permission denied'), {
+      code: 'EACCES',
+    });
+    const result = await readTextFile(
+      'unreadable.txt',
+      {},
+      {
+        openFile: async () => {
+          throw denied;
+        },
+      },
+    );
+
+    expect(result).toMatchObject({
+      status: 'unreadable',
+      path: 'unreadable.txt',
+      bytesRead: 0,
+      message: expect.stringContaining('permission denied'),
+    });
+    expect(result).not.toHaveProperty('text');
+  });
+
   it('rejects invalid byte-limit configuration', async () => {
     const target = await putFile('valid.txt', 'hello');
 
