@@ -4,10 +4,14 @@ import { access, opendir } from 'node:fs/promises';
 import { machine, release, tmpdir, type as osType } from 'node:os';
 import { promisify } from 'node:util';
 
+import {
+  fetchOllamaInventory,
+  OLLAMA_TIMEOUT_MS,
+  parseModelNames,
+} from './ollama.js';
+
 const execFileAsync = promisify(execFile);
 const COMMAND_TIMEOUT_MS = 5_000;
-const OLLAMA_TIMEOUT_MS = 2_000;
-const OLLAMA_TAGS_URL = 'http://127.0.0.1:11434/api/tags';
 
 export type DiagnosticStatus = 'pass' | 'fail' | 'warn';
 
@@ -57,53 +61,6 @@ async function runCommand(
   });
 
   return result.stdout.trim();
-}
-
-async function fetchOllamaInventory(): Promise<unknown> {
-  const response = await fetch(OLLAMA_TAGS_URL, {
-    signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
-    redirect: 'error',
-  });
-  if (!response.ok) {
-    throw new Error(`Local Ollama API returned HTTP ${response.status}.`);
-  }
-  try {
-    const inventory: unknown = await response.json();
-    return inventory;
-  } catch (error) {
-    if (error instanceof SyntaxError) {
-      throw new Error('Local Ollama API returned invalid JSON.', {
-        cause: error,
-      });
-    }
-    throw error;
-  }
-}
-
-function parseModelNames(inventory: unknown): string[] {
-  if (
-    typeof inventory !== 'object' ||
-    inventory === null ||
-    !('models' in inventory) ||
-    !Array.isArray(inventory.models)
-  ) {
-    throw new Error('Local Ollama API returned an invalid model list.');
-  }
-
-  const names = new Set<string>();
-  for (const model of inventory.models as unknown[]) {
-    if (
-      typeof model !== 'object' ||
-      model === null ||
-      !('name' in model) ||
-      typeof model.name !== 'string' ||
-      !model.name.trim()
-    ) {
-      throw new Error('Local Ollama API returned an invalid model entry.');
-    }
-    names.add(model.name);
-  }
-  return [...names].sort();
 }
 
 async function checkDirectory(directory: string, mode: number): Promise<void> {

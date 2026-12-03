@@ -4,11 +4,18 @@ import { createProgram } from './app.js';
 
 const controller = new AbortController();
 const interrupt = () => controller.abort();
-const repositoryCommands = new Set(['scan', 'search', 'detect', 'analyze']);
+const interruptibleCommands = new Set([
+  'scan',
+  'search',
+  'detect',
+  'analyze',
+  'ask',
+]);
 const program = createProgram(controller.signal);
 
 program.hook('preAction', (_program, command) => {
-  if (repositoryCommands.has(command.name())) process.once('SIGINT', interrupt);
+  if (interruptibleCommands.has(command.name()))
+    process.once('SIGINT', interrupt);
 });
 
 try {

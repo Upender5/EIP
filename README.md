@@ -62,6 +62,9 @@ Future components may include:
 
 ## CLI usage
 
+For Stage 5 acceptance cases, failure modes, and performance measurements, see
+the [local model provider decision](docs/decisions/0002-local-model-provider.md).
+
 Run the CLI from TypeScript during development, or build it first to run the
 compiled entry point.
 
@@ -79,6 +82,8 @@ to print the version.
 | Command                                        | Input                                                                                 | Output                                                                                       |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `eip doctor`                                   | Uses the current environment and working directory.                                   | Human-readable tool, model, and directory checks.                                            |
+| `eip models [--json]`                          | Uses the local Ollama service on port 11434.                                          | Model names from the Ollama catalog.                                                         |
+| `eip ask <prompt> --model <tag>`               | Takes one prompt and the verified local model tag.                                    | Generated text or JSON with usage.                                                           |
 | `eip scan [path] [--json]`                     | Uses the selected directory or the current directory.                                 | Repository-relative files and discovery warnings.                                            |
 | `eip search <query> [path] [--json]`           | Takes a nonblank literal query and an optional directory. Search is case-insensitive. | Matches with paths, one-based line and column, search counts, and warnings.                  |
 | `eip detect [path] [--json]`                   | Uses the selected directory or the current directory.                                 | Manifest evidence, matching source-file indicators, and warnings.                            |
@@ -97,10 +102,26 @@ directories for its access checks.
 | --------- | ---------------------------------------------------------------------------------------------------------- |
 | `0`       | Success, including help, version, a complete search with no matches, and optional doctor warnings.         |
 | `1`       | Invalid command or input, fatal operation error, incomplete inspection, or a failed required doctor check. |
-| `130`     | Repository inspection canceled with Ctrl+C.                                                                |
+| `130`     | Repository inspection or model generation canceled with Ctrl+C.                                            |
 
 Command and fatal inspection errors go to stderr. For JSON inspection, any
 usable partial results and warnings are included in the result on stdout.
+
+### Ask a local model
+
+With Ollama running and the verified local `qwen3.5:2b` artifact installed:
+
+```powershell
+npm.cmd run dev -- ask "Reply with exactly EIP_OK and nothing else." --model qwen3.5:2b --json
+npm.cmd run dev -- ask "Reply with exactly EIP_OK and nothing else." --model qwen3.5:2b --stream
+```
+
+The JSON command returns one result with `text`, `finishReason`, and `usage`.
+Streaming writes text as it arrives and reports incomplete output on stderr.
+Use `--max-tokens <count>` to set an output limit from 1 to 256 (default 128).
+A cap reached normally returns `finishReason: "length"`. Generation uses a
+2,048-token context, accepts up to 1,024 UTF-8 prompt bytes, and has a
+90-second deadline. A cold start may take noticeably longer than a warm request.
 
 Doctor reports the operating system name, platform, release, and machine
 architecture alongside the required tool checks. The operating system line

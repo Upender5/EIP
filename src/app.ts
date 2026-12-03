@@ -1,4 +1,5 @@
 import { Command } from 'commander';
+import { once } from 'node:events';
 
 import { collectDiagnostics } from './core/diagnostics.js';
 import { EIP_VERSION } from './core/version.js';
@@ -6,6 +7,11 @@ import { discoverFiles } from './core/file-discovery.js';
 import { searchRepository } from './core/repository-search.js';
 import { detectTechnologies } from './core/technology-detection.js';
 import { analyzeRepository } from './core/repository-analysis.js';
+import { OLLAMA_TIMEOUT_MS, ollamaModelProvider } from './core/ollama.js';
+import {
+  DEFAULT_OUTPUT_TOKENS,
+  MAX_OUTPUT_TOKENS,
+} from './core/model-provider.js';
 
 interface OutputOptions {
   json?: boolean;
@@ -13,6 +19,25 @@ interface OutputOptions {
 
 interface AnalyzeOptions extends OutputOptions {
   query?: string;
+}
+
+interface AskOptions extends OutputOptions {
+  model: string;
+  maxTokens: string;
+  stream?: boolean;
+}
+
+function terminalText(text: string): string {
+  return Array.from(text)
+    .filter((character) => {
+      const point = character.codePointAt(0) ?? 0;
+      return (
+        character === '\n' ||
+        character === '\t' ||
+        (point >= 32 && (point < 127 || point >= 160))
+      );
+    })
+    .join('');
 }
 
 function printJsonResult(result: { complete: boolean }): void {
@@ -53,6 +78,102 @@ export function createProgram(signal?: AbortSignal): Command {
 
       if (hasRequiredFailure) {
         process.exitCode = 1;
+      }
+    });
+
+  program
+    .command('models')
+    .description('List models in the local Ollama catalog')
+    .option('--json', 'Print the result as JSON')
+    .action(async (options: OutputOptions) => {
+      try {
+        const models = await ollamaModelProvider.listModels(signal);
+        if (options.json) {
+          console.log(JSON.stringify({ models }));
+        } else if (models.length === 0) {
+          console.log('No models found in the local Ollama catalog.');
+        } else {
+          for (const model of models) console.log(JSON.stringify(model));
+        }
+      } catch (error) {
+        if (error instanceof Error && error.name === 'TimeoutError') {
+          console.error(
+            `Model listing failed: Local Ollama API timed out after ${OLLAMA_TIMEOUT_MS / 1000} seconds.`,
+          );
+        } else if (error instanceof TypeError) {
+          console.error(
+            'Model listing failed: Could not read the Ollama API at 127.0.0.1:11434. Check that Ollama is running.',
+          );
+        } else {
+          const message =
+            error instanceof Error ? error.message : String(error);
+          console.error(`Model listing failed: ${message}`);
+        }
+        process.exitCode = 1;
+      }
+    });
+
+  program
+    .command('ask <prompt>')
+    .description('Generate text with a verified local Ollama model')
+    .requiredOption('--model <tag>', 'Local model tag (qwen3.5:2b)')
+    .option(
+      '--max-tokens <count>',
+      'Output token limit (1 to ' + MAX_OUTPUT_TOKENS + ')',
+      String(DEFAULT_OUTPUT_TOKENS),
+    )
+    .option('--stream', 'Write text as it arrives')
+    .option('--json', 'Print the completed result and usage as JSON')
+    .action(async (prompt: string, options: AskOptions) => {
+      let started = false;
+      try {
+        if (options.stream && options.json) {
+          throw new Error('Use either --stream or --json.');
+        }
+        const maxTokens = /^[0-9]+$/.test(options.maxTokens)
+          ? Number(options.maxTokens)
+          : NaN;
+        const result = await ollamaModelProvider.generate({
+          model: options.model,
+          prompt,
+          maxTokens,
+          signal,
+          onText: options.stream
+            ? async (text, outputSignal) => {
+                outputSignal.throwIfAborted();
+                started = true;
+                if (!process.stdout.write(terminalText(text))) {
+                  await once(process.stdout, 'drain', { signal: outputSignal });
+                }
+              }
+            : undefined,
+        });
+        if (options.stream) {
+          console.log();
+        } else {
+          console.log(
+            options.json ? JSON.stringify(result) : terminalText(result.text),
+          );
+        }
+        if (!options.json && result.finishReason === 'length') {
+          console.error('Model output reached the configured limit.');
+        }
+      } catch (error) {
+        if (started) process.stdout.write('\n');
+        if (signal?.aborted) {
+          console.error(
+            'Model request cancelled. Any streamed output is partial.',
+          );
+          process.exitCode = 130;
+        } else {
+          const message =
+            error instanceof Error ? error.message : String(error);
+          const prefix = started
+            ? 'Model stream incomplete'
+            : 'Model request failed';
+          console.error(prefix + ': ' + message);
+          process.exitCode = 1;
+        }
       }
     });
 

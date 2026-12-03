@@ -82,6 +82,12 @@ describe('Stage 2 CLI command contract', () => {
       usage: 'Usage: eip analyze',
       detail: '--query <text>',
     },
+    {
+      label: 'ask',
+      args: ['ask', '--help'],
+      usage: 'Usage: eip ask',
+      detail: '--max-tokens <count>',
+    },
   ])('prints $label help to stdout with exit 0', ({ args, usage, detail }) => {
     const result = runCli(...args);
 
@@ -103,6 +109,15 @@ describe('Stage 2 CLI command contract', () => {
     { args: ['no-such-command'], message: "unknown command 'no-such-command'" },
     { args: ['scan', '--unknown'], message: "unknown option '--unknown'" },
     { args: ['search'], message: "missing required argument 'query'" },
+    { args: ['ask', 'hello'], message: "required option '--model <tag>'" },
+    {
+      args: ['ask', 'hello', '--model', 'qwen3.5:2b', '--stream', '--json'],
+      message: 'Use either --stream or --json.',
+    },
+    {
+      args: ['ask', 'hello', '--model', 'qwen3.5:2b', '--max-tokens', '1e2'],
+      message: 'integer from 1 to 256',
+    },
     {
       args: ['search', '   '],
       message: 'The search query must not be empty or whitespace-only.',
