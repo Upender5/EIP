@@ -464,5 +464,26 @@ export function createProgram(signal?: AbortSignal): Command {
     });
 
   registerWorkflowCommand(program, signal);
+  program
+    .command('quality [path]')
+    .description(
+      'Review local source and dependency metadata without executing project code',
+    )
+    .option(
+      '--advisories <path>',
+      'Local npm advisory snapshot with exact affected versions',
+    )
+    .action(
+      async (root: string | undefined, options: { advisories?: string }) => {
+        const { reviewRepository } = await import('./core/quality-review.js');
+        const result = await reviewRepository(root ?? process.cwd(), {
+          ...options,
+          signal,
+        });
+        console.log(JSON.stringify(result));
+        if (!result.complete || result.findings.length > 0)
+          process.exitCode = 1;
+      },
+    );
   return program;
 }

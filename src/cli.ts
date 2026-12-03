@@ -10,6 +10,7 @@ const interruptibleCommands = new Set([
   'detect',
   'analyze',
   'ask',
+  'quality',
 ]);
 const program = createProgram(controller.signal);
 

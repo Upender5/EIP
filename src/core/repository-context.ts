@@ -1,4 +1,5 @@
 import { MAX_PROMPT_BYTES } from './model-provider.js';
+import { secretLines } from './quality-review.js';
 import {
   analyzeRepository,
   type RepositoryAnalysisResult,
@@ -57,9 +58,22 @@ export async function collectRepositoryPrompt(
     }
   }
 
-  addSample(analysis.signals, evidence.technologies);
-  addSample(analysis.structure.topLevelDirectories, evidence.directories);
-  addSample(analysis.files, evidence.files);
+  addSample(
+    analysis.signals.filter(
+      ({ manifest }) => secretLines(manifest).length === 0,
+    ),
+    evidence.technologies,
+  );
+  addSample(
+    analysis.structure.topLevelDirectories.filter(
+      ({ path }) => secretLines(path).length === 0,
+    ),
+    evidence.directories,
+  );
+  addSample(
+    analysis.files.filter((file) => secretLines(file).length === 0),
+    evidence.files,
+  );
   evidence.contextLimited =
     evidence.technologies.length !== analysis.signals.length ||
     evidence.directories.length !==

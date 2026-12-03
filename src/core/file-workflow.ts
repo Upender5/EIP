@@ -6,6 +6,12 @@ import { readTextFile } from './file-content.js';
 import { discoverFiles } from './file-discovery.js';
 import { MAX_OUTPUT_TOKENS, type ModelProvider } from './model-provider.js';
 import {
+  gitWriteContext,
+  isProtectedBranch,
+  type GitWriteContext,
+} from './git-write-safety.js';
+import { secretLines } from './quality-review.js';
+import {
   inspectUnlinkedPath,
   isSameFilesystemEntry,
   resolveRepositoryDirectory,
@@ -26,6 +32,7 @@ export interface FileTaskPlan {
   task: { operation: 'replace-text'; requirement: string; file: string };
   before: string;
   after: string;
+  git?: GitWriteContext;
 }
 
 export interface FileWorkflowResult {
@@ -98,6 +105,26 @@ export function approvalFor(plan: FileTaskPlan): string {
   return createHash('sha256').update(JSON.stringify(plan)).digest('hex');
 }
 
+export function riskApprovalFor(plan: FileTaskPlan): string | undefined {
+  if (
+    /\.(?:md|txt)$/iu.test(plan.task.file) &&
+    !plan.task.file.split('/').some((part) => part.startsWith('.'))
+  ) {
+    return undefined;
+  }
+  return createHash('sha256')
+    .update('eip:risky-write:v1:' + approvalFor(plan))
+    .digest('hex');
+}
+
+function requireSecretFree(...texts: string[]): void {
+  if (texts.some((text) => secretLines(text).length > 0)) {
+    throw new Error(
+      'A possible secret blocked the workflow. Remove it before previewing or applying.',
+    );
+  }
+}
+
 async function eligibleRoot(
   repo: string,
   file: string,
@@ -160,7 +187,9 @@ export async function planFileChange(options: {
   const file = normalizeTarget(options.file);
   const requirement = checkedRequirement(options.requirement);
   const root = await eligibleRoot(repo, file, signal);
+  const git = await gitWriteContext(root, file, signal);
   const { text: before } = await readSnapshot(root, file, signal);
+  requireSecretFree(file, requirement, before);
   let after: string;
   if ('text' in replacement) {
     after = checkedText(replacement.text);
@@ -204,12 +233,14 @@ export async function planFileChange(options: {
   }
   if (before === after)
     throw new Error('The proposed replacement does not change the file.');
+  requireSecretFree(after);
   return {
     version: 1,
     root,
     task: { operation: 'replace-text', requirement, file },
     before,
     after,
+    ...(git && { git }),
   };
 }
 
@@ -252,15 +283,55 @@ export async function loadFilePlan(
   const relative = normalizeTarget(data.task.file);
   const before = checkedText(data.before);
   const after = checkedText(data.after);
+  requireSecretFree(relative, requirement, before, after);
   if (before === after)
     throw new Error('The workflow plan contains no change.');
+  let git: GitWriteContext | undefined;
+  if (data.git !== undefined) {
+    if (
+      !isRecord(data.git) ||
+      typeof data.git.branch !== 'string' ||
+      typeof data.git.head !== 'string' ||
+      typeof data.git.index !== 'string'
+    ) {
+      throw new Error('Invalid Git precondition in the plan.');
+    }
+    git = {
+      branch: data.git.branch,
+      head: data.git.head,
+      index: data.git.index,
+    };
+  }
   return {
     version: 1,
     root: data.root,
     task: { operation: 'replace-text', requirement, file: relative },
     before,
     after,
+    ...(git && { git }),
   };
+}
+
+export async function planRollback(
+  original: FileTaskPlan,
+  repo: string,
+  signal?: AbortSignal,
+): Promise<FileTaskPlan> {
+  const root = await resolveRepositoryDirectory(repo);
+  if (path.relative(root, original.root) !== '')
+    throw new Error('Rollback belongs to a different repository.');
+  const reverse = await planFileChange({
+    repo: root,
+    file: original.task.file,
+    requirement: 'Restore the original reviewed file bytes.',
+    replacement: { text: original.before },
+    signal,
+  });
+  if (reverse.before !== original.after)
+    throw new Error(
+      'Rollback refused because the file has changed since application.',
+    );
+  return reverse;
 }
 
 async function writeApprovedFile(
@@ -315,6 +386,7 @@ export async function applyFileChange(
   approval: string,
   repo: string,
   signal?: AbortSignal,
+  controls: { riskApproval?: string; auditPath?: string } = {},
 ): Promise<FileWorkflowResult> {
   const expected = approvalFor(plan);
   const { file } = plan.task;
@@ -322,6 +394,22 @@ export async function applyFileChange(
     approval: expected,
     file,
     completed: [],
+  };
+  let audit: Awaited<ReturnType<typeof open>> | undefined;
+  const log = async (phase: string) => {
+    if (!audit) return;
+    await audit.writeFile(
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        phase,
+        digest: expected,
+        file,
+        branch: plan.git?.branch,
+        completed: result.completed,
+        failed: Boolean(result.error),
+      }) + '\n',
+    );
+    await audit.sync();
   };
   try {
     if (approval !== expected)
@@ -333,7 +421,29 @@ export async function applyFileChange(
       throw new Error(
         'The selected repository does not match the approved plan.',
       );
+    requireSecretFree(file, plan.task.requirement, plan.before, plan.after);
+    const risk = riskApprovalFor(plan);
+    if (risk && (risk !== controls.riskApproval || !controls.auditPath)) {
+      throw new Error(
+        'This write needs the separate risk approval digest and a new audit file.',
+      );
+    }
+    if (controls.auditPath) {
+      const filename = path.resolve(controls.auditPath);
+      await inspectUnlinkedPath(path.dirname(filename));
+      audit = await open(filename, 'wx', 0o600);
+    }
     await eligibleRoot(root, file, signal);
+    const git = await gitWriteContext(root, file, signal);
+    if (git && isProtectedBranch(git.branch))
+      throw new Error(
+        'Writes to protected branches are blocked. Use a feature branch.',
+      );
+    if (JSON.stringify(git) !== JSON.stringify(plan.git)) {
+      throw new Error(
+        'Git branch, commit, or index differs from the preview. Make a new plan.',
+      );
+    }
     const directory = path.dirname(path.join(root, file));
     const directoryEntry = await inspectUnlinkedPath(directory);
     const lock = path.join(directory, '.eip-workflow-lock');
@@ -353,6 +463,13 @@ export async function applyFileChange(
         throw new Error('The file differs from the preview. Make a new plan.');
       }
       result.completed.push('precondition-checked');
+      await log('authorized-write');
+      if (
+        JSON.stringify(await gitWriteContext(root, file, signal)) !==
+        JSON.stringify(plan.git)
+      ) {
+        throw new Error('Git changed during approval. Make a new plan.');
+      }
       await writeApprovedFile(root, file, before, plan.after, signal);
       result.completed.push('applied');
       // Once the write commits, verify it even if the caller requests cancellation.
@@ -372,6 +489,17 @@ export async function applyFileChange(
         : error instanceof Error
           ? error.message
           : String(error);
+  } finally {
+    if (audit) {
+      try {
+        await log('result');
+      } catch {
+        result.error ??=
+          'Could not persist the final audit receipt. Check the completed milestones.';
+      } finally {
+        await audit.close().catch(() => undefined);
+      }
+    }
   }
   return result;
 }

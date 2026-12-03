@@ -173,6 +173,51 @@ preview. Save the JSON receipt if you need a record of the run.
 See the [approved file workflow decision](docs/decisions/0004-approved-file-workflow.md)
 for the trust and concurrency limits.
 
+The automated quality gate includes CLI acceptance tests for preview, missing
+approval, verified application, and stale plans. They use disposable
+directories and run without Ollama. To run just those cases:
+
+```powershell
+npm.cmd test -- tests/cli/workflow-lifecycle.test.ts
+```
+
+### Review quality and security locally
+
+```powershell
+npm.cmd run build
+node dist/cli.js quality .
+npm.cmd run check
+```
+
+`quality` uses the installed TypeScript development dependency for syntax and
+static checks on JavaScript and TypeScript. It also reviews discovered text
+for selected secret patterns and checks npm lockfile metadata. Findings show
+rule IDs, paths, and lines. Exit code 1 indicates findings or an incomplete
+scan. Third-party project scripts are outside this review.
+
+Known dependency advisory coverage is reported separately. Pass
+`--advisories <path>` to use a reviewed local JSON array of entries with
+`id`, `package`, and exact affected `version` fields. Without that snapshot,
+the result reports advisory coverage as unavailable.
+
+Git workflows bind the approval to the branch, commit, and index entry.
+Select a feature branch for writes. Source and configuration edits require
+both digests from the plan and a new local audit path:
+
+```powershell
+node dist/cli.js workflow apply --repo $demo --plan $planPath --approve $plan.approval --approve-risk $plan.riskApproval --audit (Join-Path $demo 'audit.jsonl')
+```
+
+The risk digest applies to source and configuration edits. A normal Markdown
+or text-file plan uses the standard approval. For recovery, run
+`workflow rollback --repo <path> --plan <original-plan>`. Save and review the
+inverse preview, then apply it with fresh approval. An intervening edit
+blocks recovery so it stays intact.
+
+The [security boundaries decision](docs/decisions/0005-security-boundaries.md)
+records the local safeguards and the release gates for account,
+organization, and device-level sharing.
+
 Doctor reports the operating system name, platform, release, and machine
 architecture alongside the required tool checks. The operating system line
 is informational.

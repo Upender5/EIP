@@ -5,6 +5,9 @@ import {
   approvalFor,
   loadFilePlan,
   planFileChange,
+  planRollback,
+  riskApprovalFor,
+  type FileTaskPlan,
 } from './core/file-workflow.js';
 import { ollamaModelProvider } from './core/ollama.js';
 
@@ -19,6 +22,20 @@ interface ApplyOptions {
   repo: string;
   plan: string;
   approve: string;
+  approveRisk?: string;
+  audit?: string;
+}
+
+function printPreview(plan: FileTaskPlan): void {
+  console.log(
+    JSON.stringify({
+      ...plan,
+      approval: approvalFor(plan),
+      riskApproval: riskApprovalFor(plan),
+      state: 'awaiting-approval',
+      steps: ['review-preview', 'approve', 'replace-file', 'verify-bytes'],
+    }),
+  );
 }
 
 export function registerWorkflowCommand(
@@ -60,14 +77,17 @@ export function registerWorkflowCommand(
         replacement,
         signal,
       });
-      console.log(
-        JSON.stringify({
-          ...plan,
-          approval: approvalFor(plan),
-          state: 'awaiting-approval',
-          steps: ['review-preview', 'approve', 'replace-file', 'verify-bytes'],
-        }),
-      );
+      printPreview(plan);
+    });
+
+  workflow
+    .command('rollback')
+    .description('Preview an inverse change from the original plan')
+    .requiredOption('--repo <path>', 'Original repository')
+    .requiredOption('--plan <path>', 'Original saved JSON plan')
+    .action(async (options: Pick<ApplyOptions, 'repo' | 'plan'>) => {
+      const original = await loadFilePlan(options.plan, signal);
+      printPreview(await planRollback(original, options.repo, signal));
     });
 
   workflow
@@ -82,6 +102,14 @@ export function registerWorkflowCommand(
       '--approve <digest>',
       'Exact digest from the preview you approved',
     )
+    .option(
+      '--approve-risk <digest>',
+      'Separate risk digest for source and configuration changes',
+    )
+    .option(
+      '--audit <path>',
+      'Write content-free events to a new local audit file',
+    )
     .action(async (options: ApplyOptions) => {
       const plan = await loadFilePlan(options.plan, signal);
       const result = await applyFileChange(
@@ -89,6 +117,12 @@ export function registerWorkflowCommand(
         options.approve,
         options.repo,
         signal,
+        {
+          ...(options.approveRisk !== undefined && {
+            riskApproval: options.approveRisk,
+          }),
+          ...(options.audit !== undefined && { auditPath: options.audit }),
+        },
       );
       console.log(JSON.stringify(result));
       if (result.error)
