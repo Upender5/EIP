@@ -1,10 +1,9 @@
-import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { parseTree, type ParseError } from 'jsonc-parser';
 import { isMap, parseDocument } from 'yaml';
 
 import { readTextFile } from './file-content.js';
-import { discoverFiles } from './file-discovery.js';
+import { discoverFiles, type FileDiscoveryResult } from './file-discovery.js';
 
 type ManifestSyntax = 'json' | 'jsonc' | 'yaml';
 
@@ -128,34 +127,17 @@ function hasValidManifestSyntax(text: string, syntax: ManifestSyntax): boolean {
 }
 
 async function validateManifest(
-  canonicalRoot: string,
+  root: string,
   manifest: string,
   syntax: ManifestSyntax,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
-  const candidate = path.join(canonicalRoot, manifest);
-  let resolved: string;
-  try {
-    if (!(await lstat(candidate)).isFile()) {
-      return 'Manifest is not a regular file.';
-    }
-    resolved = await realpath(candidate);
-  } catch {
-    signal?.throwIfAborted();
-    return 'Manifest could not be accessed.';
-  }
-
-  const relative = path.relative(canonicalRoot, resolved);
-  if (
-    relative === '..' ||
-    relative.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(relative)
-  ) {
-    return 'Manifest resolves outside the selected directory.';
-  }
-
   const maxBytes = syntax === 'yaml' ? 256 * 1024 : 4 * 1024 * 1024;
-  const content = await readTextFile(resolved, { maxBytes, signal });
+  const content = await readTextFile(path.join(root, manifest), {
+    maxBytes,
+    signal,
+    repositoryRoot: root,
+  });
   if (content.status !== 'ok') {
     return `Manifest could not be read (${content.status}).`;
   }
@@ -199,13 +181,17 @@ export async function detectTechnologies(
   inputPath: string,
   options: { signal?: AbortSignal | undefined } = {},
 ): Promise<TechnologyDetectionResult> {
-  const { signal } = options;
-  const {
-    root,
-    files,
-    warnings: discoveryWarnings,
-  } = await discoverFiles(inputPath, { signal });
-  const canonicalRoot = await realpath(root);
+  return detectDiscoveredTechnologies(
+    await discoverFiles(inputPath, { signal: options.signal }),
+    options.signal,
+  );
+}
+
+export async function detectDiscoveredTechnologies(
+  discovery: FileDiscoveryResult,
+  signal?: AbortSignal,
+): Promise<TechnologyDetectionResult> {
+  const { root, files, warnings: discoveryWarnings } = discovery;
   signal?.throwIfAborted();
   const sourceDirectories = indexSourceDirectories(files);
   const signals: TechnologySignal[] = [];
@@ -218,7 +204,7 @@ export async function detectTechnologies(
 
     if (rule.syntax) {
       const warning = await validateManifest(
-        canonicalRoot,
+        root,
         manifest,
         rule.syntax,
         signal,

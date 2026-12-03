@@ -1,6 +1,6 @@
 <div id="eip-roadmap-progress">
   <h1>EIP progress tracker</h1>
-  <p class="text-muted">Master Stage 2 · CLI development</p>
+  <p class="text-muted">Master Stage 4 · Repository intelligence</p>
 
   <div class="viz-grid eip-metrics">
     <div>
@@ -130,7 +130,7 @@
 
 <script type="application/json" id="eip-tracker-data">
   {
-    "activeStage": 2,
+    "activeStage": 4,
     "groups": [
       {
         "id": "A",
@@ -371,7 +371,7 @@
       {
         "id": "D",
         "name": "Search semantics",
-        "note": "Regex and case-sensitive options are covered at the core level.",
+        "note": "Literal and Unicode search verified, including Windows subdirectory casing. Regex and case-sensitive modes remain at the core level.",
         "tasks": [
           {
             "id": "D1",
@@ -458,7 +458,7 @@
       {
         "id": "E",
         "name": "Security and filesystem safety",
-        "note": "Both native Windows file-symlink checks passed. Safety sign-off remains open for linked roots and paths that change between validation and opening.",
+        "note": "Native file-link checks passed. Inspection rejects linked roots and ancestors and rechecks entry identity around reads. The safety review covers trusted local workspaces.",
         "tasks": [
           {
             "id": "E1",
@@ -873,18 +873,18 @@
         "id": "stage-4",
         "number": 4,
         "name": "Repository intelligence",
-        "scope": "Repository scanning, discovery, search, technology detection",
-        "verified": false,
+        "scope": "Unified analysis, structure summaries, manifest and search evidence, and phase-specific completeness verified for trusted local repositories.",
+        "verified": true,
         "tasks": [
           {
             "id": "S4-1",
             "label": "Complete Category D review.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S4-2",
             "label": "Complete Category E security review.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S4-3",
@@ -894,12 +894,12 @@
           {
             "id": "S4-4",
             "label": "Integrate repository discovery, search, and detection.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S4-5",
             "label": "Design a unified repository-analysis result.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S4-6",
@@ -909,17 +909,17 @@
           {
             "id": "S4-7",
             "label": "Add repository structure summaries.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S4-8",
             "label": "Add analysis completeness and evidence reporting.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S4-9",
             "label": "Test against representative repositories.",
-            "verified": false
+            "verified": true
           }
         ]
       },

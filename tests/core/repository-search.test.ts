@@ -260,6 +260,23 @@ describe('searchRepository', () => {
     ).rejects.toThrow('relative path');
   });
 
+  it.runIf(process.platform === 'win32')(
+    'matches the filesystem casing of a Windows subdirectory',
+    async () => {
+      await putFile('Source/main.ts', 'needle');
+      await putFile('Source-other/main.ts', 'needle');
+
+      const result = await searchRepository(root, 'needle', {
+        subdirectory: 'SOURCE',
+      });
+
+      expect(result.complete).toBe(true);
+      expect(result.matches.map((match) => match.path)).toEqual([
+        'Source/main.ts',
+      ]);
+    },
+  );
+
   it('honors .gitignore rules', async () => {
     await putFile('.gitignore', 'ignored.txt\nignored-dir/\n');
     await putFile('visible.txt', 'needle');

@@ -76,16 +76,19 @@ Run `eip` or `eip --help` to list the commands. Run
 `eip <command> --help` for its arguments and options, or `eip --version`
 to print the version.
 
-| Command                              | Input                                                                                 | Output                                                                      |
-| ------------------------------------ | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `eip doctor`                         | Uses the current environment and working directory.                                   | Human-readable tool, model, and directory checks.                           |
-| `eip scan [path] [--json]`           | Uses the selected directory or the current directory.                                 | Repository-relative files and discovery warnings.                           |
-| `eip search <query> [path] [--json]` | Takes a nonblank literal query and an optional directory. Search is case-insensitive. | Matches with paths, one-based line and column, search counts, and warnings. |
-| `eip detect [path] [--json]`         | Uses the selected directory or the current directory.                                 | Manifest evidence, matching source-file indicators, and warnings.           |
+| Command                                        | Input                                                                                 | Output                                                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `eip doctor`                                   | Uses the current environment and working directory.                                   | Human-readable tool, model, and directory checks.                                            |
+| `eip scan [path] [--json]`                     | Uses the selected directory or the current directory.                                 | Repository-relative files and discovery warnings.                                            |
+| `eip search <query> [path] [--json]`           | Takes a nonblank literal query and an optional directory. Search is case-insensitive. | Matches with paths, one-based line and column, search counts, and warnings.                  |
+| `eip detect [path] [--json]`                   | Uses the selected directory or the current directory.                                 | Manifest evidence, matching source-file indicators, and warnings.                            |
+| `eip analyze [path] [--query <text>] [--json]` | Uses the selected or current directory and optionally finds a literal query.          | File inventory, structure summary, manifest evidence, optional search results, and warnings. |
 
 Inspection paths can point to an ordinary directory. Omitted paths use the
 current directory, and relative paths resolve from it. Quote paths and
 queries containing spaces.
+An inspection root that is a symbolic link, a Windows junction, or reached
+through a linked parent exits `1`. Pass the target directory directly.
 Inspection defaults to human-readable output. Doctor resolves external
 tools through the local environment and uses the working and temporary
 directories for its access checks.
@@ -149,3 +152,29 @@ root. The other recognized filenames provide presence signals. A clean result,
 including an empty result, exits `0`. Unreadable or invalid manifests print
 warnings without displaying the manifest contents. Other valid signals remain
 visible, and a partial result or invalid path exits `1`.
+
+## Analyze a repository
+
+```powershell
+npm.cmd run dev -- analyze .
+npm.cmd run --silent dev -- analyze . --query createProgram --json | ConvertFrom-Json
+```
+
+`analyze` runs discovery once and uses that inventory for technology
+detection and optional literal search. The JSON result includes relative
+paths in `files`, file and extension counts in `structure`, and manifest
+evidence in `signals`. `search` contains match locations and counts when
+requested and is otherwise `null`. Each warning has a `phase` and `message`.
+Entries with no extension are counted as `null`, and directory summaries
+count discovered files beneath each top-level directory.
+
+If ignore rules in a directory cannot be read or parsed, analysis omits
+that directory's files and reports a discovery warning. Any warning,
+search truncation, or file-budget omission sets `complete: false` and
+exits `1`. Usable evidence remains on stdout.
+
+Repository inspection checks linked paths and rejects file identity changes
+it observes before or after reading. Directory listings are checked for
+replacement before use. This safety review covers read-only inspection on
+trusted local workspaces. A repository shared with an adversarial writer
+requires OS-level isolation to enforce containment.

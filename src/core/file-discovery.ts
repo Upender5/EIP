@@ -4,7 +4,11 @@ import path from 'node:path';
 import ignore from 'ignore';
 
 import { readTextFile } from './file-content.js';
-import { resolveRepositoryDirectory } from './repository-path.js';
+import {
+  inspectUnlinkedPath,
+  isSameFilesystemEntry,
+  resolveRepositoryDirectory,
+} from './repository-path.js';
 
 const MAX_DISCOVERY_ENTRIES = 50_000;
 
@@ -63,6 +67,8 @@ export interface FileDiscoveryResult {
 export interface FileDiscoveryOptions {
   maxEntries?: number | undefined;
   signal?: AbortSignal | undefined;
+  /** Omit a directory when its ignore rules cannot be loaded. */
+  strictIgnoreFiles?: boolean;
   /**
    * Allows tests to simulate ignore-file read failures.
    * Production calls use the standard filesystem reader.
@@ -232,6 +238,7 @@ export async function discoverFiles(
     }
     remainingEntries -= entries.length;
 
+    const warningCount = warnings.length;
     const localLayer = await loadIgnoreLayer(
       absoluteDirectory,
       relativeDirectory,
@@ -239,6 +246,7 @@ export async function discoverFiles(
       readIgnoreFile,
       signal,
     );
+    if (options.strictIgnoreFiles && warnings.length > warningCount) return;
     const layers = localLayer
       ? [...inheritedLayers, localLayer]
       : inheritedLayers;
@@ -304,7 +312,11 @@ async function defaultReadIgnoreFile(
   if (!(await lstat(filePath)).isFile()) {
     throw new Error('Ignore path is not a regular file.');
   }
-  const content = await readTextFile(filePath, { maxBytes: 1_048_576, signal });
+  const content = await readTextFile(filePath, {
+    maxBytes: 1_048_576,
+    signal,
+    repositoryRoot: path.dirname(filePath),
+  });
   if (content.status === 'ok') return content.text;
   // Keep the existing NUL-specific diagnostic for ignore rules.
   if (content.status === 'binary') return '\0';
@@ -316,6 +328,9 @@ const defaultReadDirectory: DirectoryEntryReader = async (
   remainingEntries,
   signal,
 ) => {
+  const selected = await inspectUnlinkedPath(directoryPath);
+  if (!selected.isDirectory())
+    throw new Error('The selected path is not a directory.');
   const entries: Dirent[] = [];
   const directory = await opendir(directoryPath);
   for await (const entry of directory) {
@@ -323,6 +338,10 @@ const defaultReadDirectory: DirectoryEntryReader = async (
     entries.push(entry);
     // The additional entry establishes overflow without keeping the directory.
     if (entries.length > remainingEntries) break;
+  }
+  const current = await inspectUnlinkedPath(directoryPath);
+  if (!isSameFilesystemEntry(selected, current)) {
+    throw new Error('The selected directory changed while it was being read.');
   }
   return entries;
 };

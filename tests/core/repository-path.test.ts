@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-import { mkdtemp, mkdir, rm, writeFile } from 'fs/promises';
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -93,6 +93,53 @@ describe('resolveRepositoryPath', () => {
     await expect(resolveRepositoryPath(filePath)).rejects.toMatchObject({
       name: 'RepositoryPathError',
       code: 'NOT_DIRECTORY',
+    });
+  });
+
+  it('rejects a linked root before reading the target directory', async () => {
+    const target = path.join(tempRoot, 'target');
+    const link = path.join(tempRoot, 'linked-root');
+    await mkdir(target);
+    await symlink(
+      target,
+      link,
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
+    const readDirectory = vi.fn(async () => []);
+
+    await expect(
+      resolveRepositoryPath('linked-root', {
+        cwd: tempRoot,
+        dependencies: { readDirectory },
+      }),
+    ).rejects.toMatchObject({
+      name: 'RepositoryPathError',
+      code: 'LINKED_ROOT',
+    });
+    expect(readDirectory).not.toHaveBeenCalled();
+    await expect(resolveRepositoryPath(target)).resolves.toMatchObject({
+      root: target,
+    });
+  });
+
+  it('rejects a root under a linked parent directory', async () => {
+    const target = path.join(tempRoot, 'target');
+    const child = path.join(target, 'child');
+    const link = path.join(tempRoot, 'linked-parent');
+    await mkdir(child, { recursive: true });
+    await symlink(
+      target,
+      link,
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
+
+    await expect(
+      resolveRepositoryPath(path.join(link, 'child')),
+    ).rejects.toMatchObject({
+      code: 'LINKED_ROOT',
+    });
+    await expect(resolveRepositoryPath(child)).resolves.toMatchObject({
+      root: child,
     });
   });
 

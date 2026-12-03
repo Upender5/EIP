@@ -5,9 +5,14 @@ import { EIP_VERSION } from './core/version.js';
 import { discoverFiles } from './core/file-discovery.js';
 import { searchRepository } from './core/repository-search.js';
 import { detectTechnologies } from './core/technology-detection.js';
+import { analyzeRepository } from './core/repository-analysis.js';
 
 interface OutputOptions {
   json?: boolean;
+}
+
+interface AnalyzeOptions extends OutputOptions {
+  query?: string;
 }
 
 function printJsonResult(result: { complete: boolean }): void {
@@ -208,6 +213,62 @@ export function createProgram(signal?: AbortSignal): Command {
         const message = error instanceof Error ? error.message : String(error);
         console.error(
           `\nTechnology detection failed: ${JSON.stringify(message)}`,
+        );
+        process.exitCode = 1;
+      }
+    });
+
+  program
+    .command('analyze [path]')
+    .description(
+      'Summarize repository structure, technologies, and optional text matches',
+    )
+    .option('--json', 'Print the result as JSON')
+    .option('--query <text>', 'Find literal text in discovered files')
+    .action(async (inputPath: string | undefined, options: AnalyzeOptions) => {
+      try {
+        const result = await analyzeRepository(inputPath ?? process.cwd(), {
+          signal,
+          ...(options.query === undefined ? {} : { query: options.query }),
+        });
+        if (options.json) {
+          printJsonResult(result);
+          return;
+        }
+
+        console.log(`\nRepository analysis: ${JSON.stringify(result.root)}\n`);
+        console.log(`Files discovered: ${result.structure.fileCount}`);
+        for (const directory of result.structure.topLevelDirectories) {
+          console.log(
+            `  ${JSON.stringify(directory.path)}: ${directory.fileCount} files`,
+          );
+        }
+        console.log(`Technology signals: ${result.signals.length}`);
+        for (const { technology, manifest } of result.signals) {
+          console.log(`  ${technology}: ${JSON.stringify(manifest)}`);
+        }
+        if (result.search) {
+          console.log(`Search matches: ${result.search.matches.length}`);
+          for (const { path, line, column, text } of result.search.matches) {
+            console.log(
+              `  ${JSON.stringify(path)}:${line}:${column} - ${JSON.stringify(text)}`,
+            );
+          }
+        }
+        if (!result.complete) {
+          console.warn('\nRepository analysis is incomplete:');
+          for (const warning of result.warnings) {
+            console.warn(
+              `  ${warning.phase}: ${JSON.stringify(warning.message)}`,
+            );
+          }
+          process.exitCode = 1;
+        }
+      } catch (error) {
+        signal?.throwIfAborted();
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(
+          `\nRepository analysis failed: ${JSON.stringify(message)}`,
         );
         process.exitCode = 1;
       }

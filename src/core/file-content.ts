@@ -1,4 +1,10 @@
 import { open, type FileHandle } from 'node:fs/promises';
+import path from 'node:path';
+
+import {
+  inspectUnlinkedPath,
+  isSameFilesystemEntry,
+} from './repository-path.js';
 
 const DEFAULT_MAX_BYTES = 1_048_576;
 const MAX_FILE_BYTES = 10 * 1_048_576;
@@ -26,6 +32,7 @@ export type FileContentResult =
 export interface ReadTextFileOptions {
   maxBytes?: number;
   signal?: AbortSignal | undefined;
+  repositoryRoot?: string;
 }
 
 type FileHandleReader = Pick<FileHandle, 'stat' | 'read' | 'close'>;
@@ -73,8 +80,36 @@ export async function readTextFile(
 
   let handle: FileHandleReader;
   let totalBytesRead = 0;
+  let selectedEntry:
+    Awaited<ReturnType<typeof inspectUnlinkedPath>> | undefined;
 
   try {
+    if (options.repositoryRoot !== undefined) {
+      const relative = path.relative(options.repositoryRoot, filePath);
+      if (
+        !relative ||
+        relative === '..' ||
+        relative.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(relative)
+      ) {
+        return failure(
+          'unreadable',
+          filePath,
+          0,
+          'The selected file must be inside the repository root.',
+        );
+      }
+      selectedEntry = await inspectUnlinkedPath(filePath);
+      if (!selectedEntry.isFile()) {
+        return failure(
+          'unreadable',
+          filePath,
+          0,
+          'The selected path is not a regular file.',
+        );
+      }
+    }
+    signal?.throwIfAborted();
     handle = await openFile(filePath);
   } catch (error) {
     signal?.throwIfAborted();
@@ -90,6 +125,15 @@ export async function readTextFile(
     signal?.throwIfAborted();
     const before = await handle.stat();
     signal?.throwIfAborted();
+
+    if (selectedEntry && !isSameFilesystemEntry(selectedEntry, before)) {
+      return failure(
+        'changed',
+        filePath,
+        0,
+        'The selected file changed before it could be read.',
+      );
+    }
 
     if (!before.isFile()) {
       return failure(
@@ -141,8 +185,17 @@ export async function readTextFile(
 
     const after = await handle.stat();
     signal?.throwIfAborted();
+    const currentEntry = selectedEntry
+      ? await inspectUnlinkedPath(filePath)
+      : undefined;
+    signal?.throwIfAborted();
 
     if (
+      (currentEntry &&
+        (!isSameFilesystemEntry(currentEntry, after) ||
+          currentEntry.size !== after.size ||
+          currentEntry.mtimeMs !== after.mtimeMs ||
+          currentEntry.ctimeMs !== after.ctimeMs)) ||
       before.size !== after.size ||
       before.mtimeMs !== after.mtimeMs ||
       before.ctimeMs !== after.ctimeMs ||

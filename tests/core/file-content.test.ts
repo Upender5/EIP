@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, open, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,6 +29,22 @@ describe('readTextFile', () => {
     await writeFile(target, contents);
     return target;
   }
+
+  it('rejects a different opened file before reading any of its contents', async () => {
+    const selected = await putFile('selected.txt', 'selected');
+    const replacement = await putFile('replacement.txt', 'fixture');
+
+    const result = await readTextFile(
+      selected,
+      { repositoryRoot: root },
+      {
+        openFile: () => open(replacement, 'r'),
+      },
+    );
+
+    expect(result).toMatchObject({ status: 'changed', bytesRead: 0 });
+    expect(result).not.toHaveProperty('text');
+  });
 
   it('reads an empty file', async () => {
     const target = await putFile('empty.txt', '');

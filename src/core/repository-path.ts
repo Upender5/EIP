@@ -1,8 +1,13 @@
-import { readdir, stat } from 'node:fs/promises';
+import type { Stats } from 'node:fs';
+import { lstat, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 export type RepositoryPathErrorCode =
-  'EMPTY_PATH' | 'PATH_NOT_FOUND' | 'NOT_DIRECTORY' | 'PATH_NOT_READABLE';
+  | 'EMPTY_PATH'
+  | 'PATH_NOT_FOUND'
+  | 'NOT_DIRECTORY'
+  | 'PATH_NOT_READABLE'
+  | 'LINKED_ROOT';
 
 export class RepositoryPathError extends Error {
   constructor(
@@ -19,8 +24,10 @@ export interface RepositoryPathResult {
   isGitRepository: boolean;
 }
 
+type RootMetadata = Pick<Stats, 'isDirectory' | 'isSymbolicLink'>;
+
 interface PathDependencies {
-  stat: (targetPath: string) => Promise<{ isDirectory(): boolean }>;
+  lstat: (targetPath: string) => Promise<RootMetadata>;
   readDirectory: (targetPath: string) => Promise<string[]>;
 }
 
@@ -30,7 +37,7 @@ interface ResolveRepositoryPathOptions {
 }
 
 const defaultDependencies: PathDependencies = {
-  stat: async (targetPath) => stat(targetPath),
+  lstat: async (targetPath) => lstat(targetPath),
   readDirectory: async (targetPath) => readdir(targetPath),
 };
 
@@ -78,6 +85,26 @@ function throwPathError(
   throw error;
 }
 
+export async function inspectUnlinkedPath(targetPath: string): Promise<Stats> {
+  const entry = await lstat(targetPath);
+  if (
+    entry.isSymbolicLink() ||
+    path.relative(targetPath, await realpath(targetPath)) !== ''
+  ) {
+    throw new Error(
+      'The path or one of its parent directories is a symbolic link or junction.',
+    );
+  }
+  return entry;
+}
+
+export function isSameFilesystemEntry(
+  first: Pick<Stats, 'dev' | 'ino'>,
+  second: Pick<Stats, 'dev' | 'ino'>,
+): boolean {
+  return first.dev === second.dev && first.ino === second.ino;
+}
+
 export async function resolveRepositoryDirectory(
   inputPath?: string,
   options: ResolveRepositoryPathOptions = {},
@@ -91,9 +118,9 @@ export async function resolveRepositoryDirectory(
 
   const cwd = options.cwd ?? process.cwd();
   const root = path.resolve(cwd, inputPath ?? '.');
-  const getStats = options.dependencies?.stat ?? defaultDependencies.stat;
+  const getStats = options.dependencies?.lstat ?? defaultDependencies.lstat;
 
-  let rootStats: { isDirectory(): boolean };
+  let rootStats: RootMetadata;
 
   try {
     rootStats = await getStats(root);
@@ -101,10 +128,30 @@ export async function resolveRepositoryDirectory(
     throwPathError(error, root, 'stat');
   }
 
+  if (rootStats.isSymbolicLink()) {
+    throw new RepositoryPathError(
+      'LINKED_ROOT',
+      `The selected repository root is a symbolic link or junction: ${root}. Select the target directory directly.`,
+    );
+  }
+
   if (!rootStats.isDirectory()) {
     throw new RepositoryPathError(
       'NOT_DIRECTORY',
       `The selected path is not a directory: ${root}`,
+    );
+  }
+
+  let canonicalRoot: string;
+  try {
+    canonicalRoot = await realpath(root);
+  } catch (error) {
+    throwPathError(error, root, 'stat');
+  }
+  if (path.relative(root, canonicalRoot) !== '') {
+    throw new RepositoryPathError(
+      'LINKED_ROOT',
+      `The selected repository root passes through a symbolic link or junction: ${root}. Select the target directory directly.`,
     );
   }
 

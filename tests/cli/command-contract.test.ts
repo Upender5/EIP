@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,6 +76,12 @@ describe('Stage 2 CLI command contract', () => {
       usage: 'Usage: eip detect',
       detail: '--json',
     },
+    {
+      label: 'analyze',
+      args: ['analyze', '--help'],
+      usage: 'Usage: eip analyze',
+      detail: '--query <text>',
+    },
   ])('prints $label help to stdout with exit 0', ({ args, usage, detail }) => {
     const result = runCli(...args);
 
@@ -136,5 +142,51 @@ describe('Stage 2 CLI command contract', () => {
     expect(result.status).toBe(0);
     expect(result.stderr).toBe('');
     expect(result.stdout).toContain('No matches found.');
+  });
+
+  describe('Stage 4 inspection root policy', () => {
+    let link: string;
+
+    beforeAll(async () => {
+      link = path.join(root, 'linked-root');
+      await symlink(
+        root,
+        link,
+        process.platform === 'win32' ? 'junction' : 'dir',
+      );
+    });
+
+    it.each([
+      { command: 'scan', args: ['scan'] },
+      { command: 'search', args: ['search', 'café'] },
+      { command: 'detect', args: ['detect'] },
+      { command: 'analyze', args: ['analyze'] },
+    ])('rejects a linked $command root before producing JSON', ({ args }) => {
+      const result = runCli(...args, link, '--json');
+
+      expect(result.status).toBe(1);
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toContain(
+        'The selected repository root is a symbolic link or junction',
+      );
+      expect(result.stderr).toContain('Select the target directory directly.');
+    });
+  });
+  it('reports unified JSON with structure, manifest evidence, and literal match locations', () => {
+    const result = runCli('analyze', '--query', 'CAFÉ', '--json');
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      root,
+      files: ['entry.ts', 'package.json'],
+      structure: { fileCount: 2, rootFileCount: 2 },
+      signals: [{ technology: 'Node.js', manifest: 'package.json' }],
+      search: {
+        matches: [{ path: 'entry.ts', line: 1, column: 18, text: 'café' }],
+      },
+      warnings: [],
+      complete: true,
+    });
   });
 });

@@ -4,7 +4,7 @@ import { createProgram } from './app.js';
 
 const controller = new AbortController();
 const interrupt = () => controller.abort();
-const repositoryCommands = new Set(['scan', 'search', 'detect']);
+const repositoryCommands = new Set(['scan', 'search', 'detect', 'analyze']);
 const program = createProgram(controller.signal);
 
 program.hook('preAction', (_program, command) => {

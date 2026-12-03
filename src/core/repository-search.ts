@@ -1,7 +1,11 @@
-import { lstat } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
-import { discoverFiles, type FileDiscoveryOptions } from './file-discovery.js';
+import {
+  discoverFiles,
+  type FileDiscoveryOptions,
+  type FileDiscoveryResult,
+} from './file-discovery.js';
 import { readTextFile } from './file-content.js';
 
 const DEFAULT_MAX_MATCHES = 1_000;
@@ -86,8 +90,27 @@ export async function searchRepository(
   query: string,
   options: RepositorySearchOptions = {},
 ): Promise<RepositorySearchResult> {
-  const { signal } = options;
-  signal?.throwIfAborted();
+  const discoveryOptions: FileDiscoveryOptions = { signal: options.signal };
+  if (options.readIgnoreFile !== undefined) {
+    discoveryOptions.readIgnoreFile = options.readIgnoreFile;
+  }
+  if (options.readDirectory !== undefined) {
+    discoveryOptions.readDirectory = options.readDirectory;
+  }
+  return searchFiles(query, options, () =>
+    discoverFiles(repositoryPath, discoveryOptions),
+  );
+}
+
+export function searchDiscoveredFiles(
+  discovery: FileDiscoveryResult,
+  query: string,
+  options: RepositorySearchOptions = {},
+): Promise<RepositorySearchResult> {
+  return searchFiles(query, options, async () => discovery);
+}
+
+export function validateRepositorySearchQuery(query: string): void {
   if (query.trim().length === 0) {
     throw new TypeError(
       'The search query must not be empty or whitespace-only.',
@@ -99,6 +122,16 @@ export async function searchRepository(
       `The search query must be no longer than ${MAX_QUERY_LENGTH} characters.`,
     );
   }
+}
+
+async function searchFiles(
+  query: string,
+  options: RepositorySearchOptions,
+  getDiscovery: () => Promise<FileDiscoveryResult>,
+): Promise<RepositorySearchResult> {
+  const { signal } = options;
+  signal?.throwIfAborted();
+  validateRepositorySearchQuery(query);
 
   const maxMatches = options.maxMatches ?? DEFAULT_MAX_MATCHES;
   if (!isValidLimit(maxMatches, MAX_MATCHES)) {
@@ -119,15 +152,7 @@ export async function searchRepository(
     );
   }
 
-  const discoveryOptions: FileDiscoveryOptions = { signal };
-  if (options.readIgnoreFile !== undefined) {
-    discoveryOptions.readIgnoreFile = options.readIgnoreFile;
-  }
-  if (options.readDirectory !== undefined) {
-    discoveryOptions.readDirectory = options.readDirectory;
-  }
-
-  const discovery = await discoverFiles(repositoryPath, discoveryOptions);
+  const discovery = await getDiscovery();
   const root = discovery.root;
   let prefix = '';
 
@@ -173,7 +198,13 @@ export async function searchRepository(
       throw new TypeError('subdirectory must point to an existing directory.');
     }
 
-    prefix = segments.join('/');
+    const canonicalTarget = await realpath(target);
+    if (path.relative(target, canonicalTarget) !== '') {
+      throw new TypeError(
+        'Searching a symbolic-link subdirectory is not allowed.',
+      );
+    }
+    prefix = path.relative(root, canonicalTarget).split(path.sep).join('/');
   }
 
   const candidates = discovery.files.filter((filePath) => {
@@ -203,26 +234,10 @@ export async function searchRepository(
 
     const absolutePath = path.join(root, ...relativePath.split('/'));
 
-    try {
-      const fileStats = await lstat(absolutePath);
-      if (fileStats.isSymbolicLink()) {
-        filesSkipped += 1;
-        warnings.push(
-          `Could not search ${relativePath}: Symbolic links are not allowed.`,
-        );
-        continue;
-      }
-    } catch (error) {
-      signal?.throwIfAborted();
-      const reason = error instanceof Error ? error.message : String(error);
-      filesSkipped += 1;
-      warnings.push(`Could not search ${relativePath}: ${reason}`);
-      continue;
-    }
-
     const content = await readTextFile(absolutePath, {
       maxBytes: maxFileBytes,
       signal,
+      repositoryRoot: root,
     });
 
     if (content.status !== 'ok') {
