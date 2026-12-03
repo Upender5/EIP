@@ -245,6 +245,7 @@ async function generate(request: GenerationRequest): Promise<GenerationResult> {
         messages: [{ role: 'user', content: prompt }],
         stream: Boolean(onText),
         think: false,
+        format: request.responseSchema,
         options: {
           num_ctx: CONTEXT_TOKENS,
           num_predict: maxTokens,

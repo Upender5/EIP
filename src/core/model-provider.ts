@@ -7,6 +7,7 @@ export interface GenerationRequest {
   model: string;
   prompt: string;
   maxTokens: number;
+  responseSchema?: Record<string, unknown>;
   signal?: AbortSignal | undefined;
   onText?: ((text: string, signal: AbortSignal) => Promise<void>) | undefined;
 }

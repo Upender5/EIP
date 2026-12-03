@@ -7,6 +7,8 @@ import { discoverFiles } from './core/file-discovery.js';
 import { searchRepository } from './core/repository-search.js';
 import { detectTechnologies } from './core/technology-detection.js';
 import { analyzeRepository } from './core/repository-analysis.js';
+import { collectRepositoryPrompt } from './core/repository-context.js';
+import { registerWorkflowCommand } from './workflow-command.js';
 import { OLLAMA_TIMEOUT_MS, ollamaModelProvider } from './core/ollama.js';
 import {
   DEFAULT_OUTPUT_TOKENS,
@@ -25,6 +27,49 @@ interface AskOptions extends OutputOptions {
   model: string;
   maxTokens: string;
   stream?: boolean;
+  repo?: string;
+}
+
+function printRepositoryEvidence(
+  repository: Awaited<ReturnType<typeof collectRepositoryPrompt>>['repository'],
+): void {
+  const {
+    root,
+    complete,
+    contextLimited,
+    fileCount,
+    technologies,
+    files,
+    warnings,
+    warningCount,
+  } = repository;
+  console.log('Repository: ' + JSON.stringify(root));
+  console.log('Files discovered: ' + fileCount);
+  for (const { technology, manifest } of technologies) {
+    console.log(
+      'Technology evidence: ' +
+        JSON.stringify(technology) +
+        ' — ' +
+        JSON.stringify(manifest),
+    );
+  }
+  if (files.length)
+    console.log(
+      'Sample paths: ' + files.map((file) => JSON.stringify(file)).join(', '),
+    );
+  if (contextLimited)
+    console.log('The model received a sample of the repository evidence.');
+  if (!complete) {
+    console.error(
+      'Repository scan incomplete (' + warningCount + ' warnings).',
+    );
+    for (const warning of warnings) {
+      console.error(
+        '  ' + warning.phase + ': ' + JSON.stringify(warning.message),
+      );
+    }
+    process.exitCode = 1;
+  }
 }
 
 function terminalText(text: string): string {
@@ -124,6 +169,7 @@ export function createProgram(signal?: AbortSignal): Command {
     )
     .option('--stream', 'Write text as it arrives')
     .option('--json', 'Print the completed result and usage as JSON')
+    .option('--repo <path>', 'Include read-only evidence from this directory')
     .action(async (prompt: string, options: AskOptions) => {
       let started = false;
       try {
@@ -133,9 +179,21 @@ export function createProgram(signal?: AbortSignal): Command {
         const maxTokens = /^[0-9]+$/.test(options.maxTokens)
           ? Number(options.maxTokens)
           : NaN;
+        const implicitScan =
+          /^scan my repo(?:sitory)?(?: and give me details)?[.!]?$/i.test(
+            prompt.trim(),
+          );
+        const context =
+          options.repo !== undefined || implicitScan
+            ? await collectRepositoryPrompt(
+                options.repo ?? process.cwd(),
+                prompt,
+                signal,
+              )
+            : undefined;
         const result = await ollamaModelProvider.generate({
           model: options.model,
-          prompt,
+          prompt: context?.prompt ?? prompt,
           maxTokens,
           signal,
           onText: options.stream
@@ -152,8 +210,18 @@ export function createProgram(signal?: AbortSignal): Command {
           console.log();
         } else {
           console.log(
-            options.json ? JSON.stringify(result) : terminalText(result.text),
+            options.json
+              ? JSON.stringify(
+                  context
+                    ? { ...result, repository: context.repository }
+                    : result,
+                )
+              : terminalText(result.text),
           );
+        }
+        if (context) {
+          if (!options.json) printRepositoryEvidence(context.repository);
+          if (!context.repository.complete) process.exitCode = 1;
         }
         if (!options.json && result.finishReason === 'length') {
           console.error('Model output reached the configured limit.');
@@ -395,5 +463,6 @@ export function createProgram(signal?: AbortSignal): Command {
       }
     });
 
+  registerWorkflowCommand(program, signal);
   return program;
 }

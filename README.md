@@ -123,6 +123,56 @@ A cap reached normally returns `finishReason: "length"`. Generation uses a
 2,048-token context, accepts up to 1,024 UTF-8 prompt bytes, and has a
 90-second deadline. A cold start may take noticeably longer than a warm request.
 
+### Ask about a repository
+
+```powershell
+npm.cmd run dev -- ask "Scan my repo and give me details" --repo . --model qwen3.5:2b --json
+```
+
+Use `--repo <path>` with a repository question. The short request “Scan my
+repo and give me details” also selects the current directory when used without
+`--repo`. EIP sends a bounded sample of repository metadata to the verified
+local model and reports the manifest evidence and relative paths alongside
+the generated summary. In JSON output, `repository.complete` describes the
+scan and `repository.contextLimited` indicates that the model received a
+sample. A partial scan can return an answer and exits with code 1. See the
+[repository-aware prompt decision](docs/decisions/0003-repository-aware-prompts.md)
+for the scope of this workflow.
+
+### Preview and apply one file change
+
+Use a disposable checkout when learning the workflow. Select an existing
+UTF-8 text file through its repository-relative path. Provide exact
+replacement text with `--text` or request a draft with
+`--model qwen3.5:2b`. The model draft must fit the Stage 5 prompt and output
+limits. `workflow plan` prints JSON and leaves the target untouched.
+
+```powershell
+$demo = Join-Path $env:TEMP ('eip-workflow-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $demo | Out-Null
+Set-Content -LiteralPath (Join-Path $demo 'note.md') -Value 'Before' -Encoding utf8
+$planPath = Join-Path $demo 'plan.json'
+$draft = node dist/cli.js workflow plan 'Update the note' --repo $demo --file note.md --text 'After'
+if ($LASTEXITCODE -ne 0) { throw 'Could not generate the plan' }
+$draft | Set-Content -LiteralPath $planPath -Encoding utf8
+$plan = $draft | ConvertFrom-Json
+$plan | Select-Object before, after, approval | Format-List
+```
+
+Once you have reviewed both texts, apply the plan using the digest shown in
+that preview. An intervening edit requires a fresh plan and approval.
+
+```powershell
+node dist/cli.js workflow apply --repo $demo --plan $planPath --approve $plan.approval
+Get-Content -LiteralPath (Join-Path $demo 'note.md')
+```
+
+A successful receipt contains `approved`, `precondition-checked`, `applied`,
+and `verified`. Verification checks the written bytes against the approved
+preview. Save the JSON receipt if you need a record of the run.
+See the [approved file workflow decision](docs/decisions/0004-approved-file-workflow.md)
+for the trust and concurrency limits.
+
 Doctor reports the operating system name, platform, release, and machine
 architecture alongside the required tool checks. The operating system line
 is informational.

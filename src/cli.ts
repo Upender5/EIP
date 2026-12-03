@@ -14,7 +14,10 @@ const interruptibleCommands = new Set([
 const program = createProgram(controller.signal);
 
 program.hook('preAction', (_program, command) => {
-  if (interruptibleCommands.has(command.name()))
+  if (
+    interruptibleCommands.has(command.name()) ||
+    command.parent?.name() === 'workflow'
+  )
     process.once('SIGINT', interrupt);
 });
 
