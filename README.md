@@ -13,6 +13,9 @@ changes, local quality checks, engineering knowledge, GitHub commands,
 local orchestration and a local dashboard. Engineering knowledge and GitHub acceptance criteria are recorded in
 [ADR 0006](docs/decisions/0006-engineering-knowledge-and-github.md).
 
+See the [project handoff](docs/PROJECT_HANDOFF.md) for the current baseline
+and the original audit records.
+
 ## Stage 11 controlled validation
 
 Run the EIP checks and then validate the compiled application against a
@@ -334,6 +337,7 @@ compiled entry point.
 ```powershell
 npm.cmd run dev -- doctor
 npm.cmd run build
+npm.cmd start -- doctor
 node dist/cli.js --help
 ```
 
@@ -557,3 +561,40 @@ it observes before or after reading. Directory listings are checked for
 replacement before use. This safety review covers read-only inspection on
 trusted local workspaces. A repository shared with an adversarial writer
 requires OS-level isolation to enforce containment.
+
+## Read results as JSON
+
+Pass `--json` to `scan`, `search`, or `detect` for scripts and pipelines.
+Each command writes one JSON object to stdout. Use the compiled CLI or run
+the development command with npm's `--silent` flag to keep stdout parseable.
+
+```powershell
+npm.cmd run --silent dev -- scan src --json | ConvertFrom-Json
+npm.cmd run --silent dev -- search collectDiagnostics src --json | ConvertFrom-Json
+node dist/cli.js detect . --json | ConvertFrom-Json
+```
+
+Each result includes `root`, `complete`, and `warnings`. It also includes
+`files` for scan, `matches` and search counts for search, or `signals` for
+detection. A partial result keeps the usable results and warnings in the
+same JSON object, sets `complete: false`, and exits `1`. Failures before a
+result is available write the error to stderr and exit `1`.
+
+## Repository inspection limits
+
+`scan`, `search`, and `detect` share a 50,000-directory-entry discovery
+budget. Discovery processes folders in deterministic order. If a directory
+cannot fit in the remaining budget, it is omitted and traversal stops
+opening additional directories. Results already collected remain available
+with a warning and exit `1`. Ignore files have a 1 MiB read limit.
+
+Press Ctrl+C to cancel repository inspection. The CLI stops after the
+current filesystem operation, reports cancellation on stderr, and exits
+`130`. The entry budget limits work independently of filesystem latency.
+
+Default discovery exclusions include common credential filenames and the
+`.aws`, `.ssh`, and `.gnupg` directories. These rules protect recognized
+credential locations even if an ignore file tries to include them. Literal
+search displays matches in other searchable files, so keep secrets out of
+ordinary source and config files and use ignore rules for project-specific
+credential locations.
