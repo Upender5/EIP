@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EIP Workspace</title>
+    <link rel="stylesheet" href="/dashboard.css" />
+    <script type="module" src="/dashboard.js"></script>
+  </head>
+  <body>
+    <aside class="rail">
+      <strong class="brand"
+        ><span aria-hidden="true">E</span>EIP Workspace</strong
+      >
+      <section id="workspace" hidden>
+        <label for="project">Project</label>
+        <select id="project"></select>
+        <nav aria-label="Project views">
+          <button type="button" data-view="analysis" aria-pressed="true">
+            Repository
+          </button>
+          <button type="button" data-view="workflow" aria-pressed="false">
+            Workflow
+          </button>
+          <button
+            type="button"
+            data-view="recommendations"
+            aria-pressed="false"
+          >
+            Recommendations
+          </button>
+        </nav>
+        <footer>
+          <p id="account"></p>
+          <button id="disconnect" class="subtle" type="button">
+            Disconnect
+          </button>
+        </footer>
+      </section>
+    </aside>
+    <main>
+      <section id="connect">
+        <h1>Connect to your workspace</h1>
+        <p>Enter your local dashboard token to view assigned projects.</p>
+        <form>
+          <label for="token">Dashboard token</label>
+          <div class="credentials">
+            <input
+              id="token"
+              type="password"
+              required
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="43"
+            />
+            <button class="primary" type="submit">Connect</button>
+          </div>
+        </form>
+      </section>
+      <section id="report" hidden>
+        <header class="report-header">
+          <div>
+            <p id="project-name" class="caption"></p>
+            <h1 id="title">Repository</h1>
+          </div>
+          <button id="refresh" class="subtle" type="button">Refresh</button>
+        </header>
+        <div id="results"></div>
+      </section>
+      <p id="status" role="status" aria-live="polite"></p>
+    </main>
+  </body>
+</html>

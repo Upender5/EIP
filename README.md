@@ -9,9 +9,88 @@ EIP is a software engineering agent intended to help analyze, plan, implement, t
 Version: 0.1.0
 
 The CLI supports repository inspection, local Ollama prompts, approved file
-changes, local quality checks, engineering knowledge, GitHub commands and
-local orchestration. Engineering knowledge and GitHub acceptance criteria are recorded in
+changes, local quality checks, engineering knowledge, GitHub commands,
+local orchestration and a local dashboard. Engineering knowledge and GitHub acceptance criteria are recorded in
 [ADR 0006](docs/decisions/0006-engineering-knowledge-and-github.md).
+
+## Stage 10 local dashboard
+
+Build EIP and create a temporary project to try the dashboard without
+exposing a real repository. Run these commands in VS Code PowerShell.
+
+```powershell
+Set-Location -LiteralPath 'E:\eip-workspace\eip'
+npm.cmd run build
+$demo = Join-Path $env:TEMP ('eip-dashboard-' + [guid]::NewGuid())
+$repo = Join-Path $demo 'project'
+$state = Join-Path $demo 'state'
+New-Item -ItemType Directory -Path $repo,$state -Force | Out-Null
+[IO.File]::WriteAllText((Join-Path $repo 'package.json'), '{}')
+[IO.File]::WriteAllText((Join-Path $repo 'index.ts'), 'export const ready = true;')
+$workflow = Join-Path $state 'run.json'
+node dist/cli.js orchestrate start 'Review the demo workspace' --repo $repo --state $workflow
+$requirements = Join-Path $state 'requirements.json'
+$form = node dist/cli.js knowledge questionnaire | ConvertFrom-Json
+$form.objective = 'Choose a CLI runtime'
+$form.category = 'programming-language-runtime'
+$form.candidates = @('nodejs','go')
+$form.asOf = '2026-12-04'
+$form.versions = @{ nodejs = '24' }
+[IO.File]::WriteAllText($requirements, ($form | ConvertTo-Json -Depth 8))
+$credential = node dist/cli.js dashboard token | ConvertFrom-Json
+$config = @{
+  version = 1
+  projects = @(@{ id = 'demo'; name = 'Demo project'; root = $repo; workflow = $workflow; requirements = $requirements })
+  users = @(@{ id = 'local-reviewer'; role = 'reviewer'; projects = @('demo'); tokenHash = $credential.tokenHash })
+}
+$configPath = Join-Path $state 'dashboard.json'
+[IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 8))
+node dist/cli.js dashboard users --config $configPath
+$credential.token
+node dist/cli.js dashboard serve --config $configPath
+```
+
+Open [the local dashboard](http://127.0.0.1:4170/) and paste the token
+into the sign-in form. Expect repository evidence for Node.js, five
+workflow tasks awaiting review, and a comparison with source links.
+Stop the server with Ctrl+C. Keep real credentials out of shell logs,
+source control and screenshots.
+
+To add a user, generate a new token and add its digest, identifier, role
+and explicit project IDs to the config. A `viewer` can inspect repository
+analysis. A `reviewer` can also read saved workflow and recommendation
+reports. Restart to apply edits. Remove the user's config entry or rotate
+the token and restart to revoke access.
+
+### Docker deployment
+
+Stop the native dashboard first to free its port. For the same fixture,
+write a container-specific config using the Linux mount paths. This
+example enables analysis and recommendations. Workflow states must be
+generated in the same filesystem runtime that serves them.
+
+```powershell
+$env:EIP_PROJECT_PATH = $repo
+$dockerState = Join-Path $demo 'docker-state'
+New-Item -ItemType Directory -Path $dockerState | Out-Null
+Copy-Item -LiteralPath $requirements -Destination (Join-Path $dockerState 'requirements.json')
+$config.projects = @(@{
+  id = 'demo'; name = 'Demo project'; root = '/workspace/project'; requirements = '/state/requirements.json'
+})
+[IO.File]::WriteAllText((Join-Path $dockerState 'dashboard.json'), ($config | ConvertTo-Json -Depth 8))
+$env:EIP_DASHBOARD_STATE = $dockerState
+docker compose config --quiet
+docker compose up --build --detach --wait
+Invoke-RestMethod 'http://127.0.0.1:4170/healthz'
+docker compose ps
+docker compose down
+```
+
+Expect `status: ok` while the service is running. On Linux, ensure the
+container's Node user can read the two mounts without opening access to
+unrelated host users. Check `docker compose logs eip` if startup fails.
+See [ADR 0008](docs/decisions/0008-local-platform.md) for deployment
+limits, credential handling, rollback and the optional AWS evaluation.
 
 ## Stage 9 local orchestration
 

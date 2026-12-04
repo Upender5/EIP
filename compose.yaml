@@ -1,0 +1,35 @@
+services:
+  eip:
+    build: .
+    command:
+      ['dashboard', 'serve', '--container', '--config', '/state/dashboard.json']
+    ports:
+      - '127.0.0.1:4170:4170'
+    volumes:
+      - type: bind
+        source: ${EIP_PROJECT_PATH:?Set EIP_PROJECT_PATH to a local project directory}
+        target: /workspace/project
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${EIP_DASHBOARD_STATE:?Set EIP_DASHBOARD_STATE to an existing directory}
+        target: /state
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 384m
+    cpus: 1.0
+    pids_limit: 64
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4170/healthz').then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>{process.exitCode=1})"
+      interval: 10s
+      timeout: 3s
+      retries: 3

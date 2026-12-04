@@ -1,0 +1,16 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/
+!src/**
+!dashboard/
+!dashboard/**
+**/.env
+**/.env.*
+**/.git
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.p12
+**/*.log
