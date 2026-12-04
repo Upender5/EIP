@@ -13,6 +13,35 @@ changes, local quality checks, engineering knowledge, GitHub commands,
 local orchestration and a local dashboard. Engineering knowledge and GitHub acceptance criteria are recorded in
 [ADR 0006](docs/decisions/0006-engineering-knowledge-and-github.md).
 
+## Stage 11 controlled validation
+
+Run the EIP checks and then validate the compiled application against a
+temporary Git repository. The validator creates and removes its own
+fixture and uses no remote repository.
+
+```powershell
+Set-Location -LiteralPath 'E:\eip-workspace\eip'
+npm.cmd run check
+node scripts/validate-controlled.mjs
+```
+
+To include a real model draft, keep Ollama running with the verified
+`qwen3.5:2b` model installed and use the following command after building.
+The model sees only the disposable greeting file and its change request.
+The script checks the draft and applies a separate fixed fixture edit.
+
+```powershell
+node scripts/validate-controlled.mjs --with-model
+```
+
+Expect `PASS S11-1` through `PASS S11-9`, with a separate model result
+when requested. The isolated product tests must fail for the wrong
+greeting, pass after the approved change, and pass for the restored
+behavior after rollback. The final readiness gate for an important
+repository requires its owner's scope decision. See
+[ADR 0009](docs/decisions/0009-controlled-validation.md) for the test
+matrix, limitations and readiness review.
+
 ## Stage 10 local dashboard
 
 Build EIP and create a temporary project to try the dashboard without
