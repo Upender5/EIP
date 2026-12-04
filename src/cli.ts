@@ -17,7 +17,9 @@ const program = createProgram(controller.signal);
 program.hook('preAction', (_program, command) => {
   if (
     interruptibleCommands.has(command.name()) ||
-    ['workflow', 'github', 'knowledge'].includes(command.parent?.name() ?? '')
+    ['workflow', 'github', 'knowledge', 'orchestrate'].includes(
+      command.parent?.name() ?? '',
+    )
   )
     process.once('SIGINT', interrupt);
 });

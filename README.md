@@ -9,9 +9,91 @@ EIP is a software engineering agent intended to help analyze, plan, implement, t
 Version: 0.1.0
 
 The CLI supports repository inspection, local Ollama prompts, approved file
-changes, and local quality checks. Stage 8 adds engineering knowledge and
-GitHub commands. Its acceptance criteria are recorded in
+changes, local quality checks, engineering knowledge, GitHub commands and
+local orchestration. Engineering knowledge and GitHub acceptance criteria are recorded in
 [ADR 0006](docs/decisions/0006-engineering-knowledge-and-github.md).
+
+## Stage 9 local orchestration
+
+The workflow manager passes a single objective through repository
+research, product requirements, architecture, a development handoff and
+static QA. Each worker receives only the outputs of its prerequisites.
+The manager stops for a human decision and saves each transition.
+
+Try the full flow from the VS Code PowerShell terminal. This example
+creates a temporary project and a separate state file.
+
+```powershell
+Set-Location -LiteralPath 'E:\eip-workspace\eip'
+npm.cmd run check
+$demo = Join-Path $env:TEMP ('eip-orchestration-' + [guid]::NewGuid())
+$repo = Join-Path $demo 'project'
+$state = Join-Path $demo 'run.json'
+New-Item -ItemType Directory -Path $repo -Force | Out-Null
+Set-Content -LiteralPath (Join-Path $repo 'index.ts') -Value 'export const greeting = "hello";' -Encoding UTF8
+node dist/cli.js orchestrate start 'Prepare a review for improving the greeting' --repo $repo --state $state
+$run = node dist/cli.js orchestrate status --repo $repo --state $state | ConvertFrom-Json
+$run.status
+$run.tasks | Select-Object id, state, attempts, durationMs
+$run.tasks.output | Format-List
+```
+
+Expect `awaiting-approval` and five `succeeded` tasks. After reviewing
+the report, try a bad digest. Expect exit code 1 and the same saved status.
+
+```powershell
+node dist/cli.js orchestrate approve --repo $repo --state $state --digest wrong
+$LASTEXITCODE
+node dist/cli.js orchestrate approve --repo $repo --state $state --digest $run.approval
+```
+
+The last command records `approved`. Use `reject` in place of `approve`
+to record a rejection on a run awaiting a decision. Either decision is
+final for that run. A new run needs a new state file.
+
+An incomplete inspection or a static finding sets `needsAttention` in
+the report. A worker failure sets the task to `failed` and prevents its
+dependents from running. Use `orchestrate resume --repo $repo --state $state`
+after addressing the cause. Each task gets up to three attempts and a
+30-second cooperative deadline per attempt. Resume keeps completed task
+outputs as historical observations, so start a fresh run after material
+repository changes. Ctrl+C saves the active attempt as cancelled when the
+process can shut down normally. If a forced termination leaves an empty
+`run.json.lock` directory, confirm no EIP process is using the run before
+removing that directory and resuming.
+
+The report approval acknowledges the saved report. Source changes require
+the separate `workflow plan` and `workflow apply` commands. Run any project
+tests yourself. Keep run files in a user-controlled directory outside
+the selected repository because they can contain private objectives.
+See [ADR 0007](docs/decisions/0007-local-orchestration.md) for the eight
+acceptance cases and the operating boundary.
+
+To try the development handoff, use the same fixture to change a text
+file through the existing workflow. Review the exact preview before
+running the apply command.
+
+```powershell
+Set-Content -LiteralPath (Join-Path $repo 'note.md') -Value 'Before' -Encoding UTF8
+$planFile = Join-Path $demo 'change.json'
+$draft = node dist/cli.js workflow plan 'Update the greeting note' --repo $repo --file note.md --text 'After'
+[IO.File]::WriteAllText($planFile, ($draft -join "`n"))
+$plan = $draft | ConvertFrom-Json
+$plan
+```
+
+The file plan is saved as UTF-8 without a BOM for Windows PowerShell
+and PowerShell 7.
+
+```powershell
+node dist/cli.js workflow apply --repo $repo --plan $planFile --approve $plan.approval
+Get-Content -LiteralPath (Join-Path $repo 'note.md')
+$afterState = Join-Path $demo 'after.json'
+node dist/cli.js orchestrate start 'Review the project after updating the greeting note' --repo $repo --state $afterState
+```
+
+Expect `After` and a fresh report awaiting review. Its digest belongs
+to the new run. Inspect that report before recording a decision.
 
 ## Stage 8 GitHub inspection
 

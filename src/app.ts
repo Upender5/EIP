@@ -11,6 +11,7 @@ import { collectRepositoryPrompt } from './core/repository-context.js';
 import { registerWorkflowCommand } from './workflow-command.js';
 import { registerGithubCommand } from './github-command.js';
 import { registerCatalogCommand } from './catalog-command.js';
+import { registerOrchestrateCommand } from './orchestrate-command.js';
 import { registerKnowledgeCommand } from './knowledge-command.js';
 import { OLLAMA_TIMEOUT_MS, ollamaModelProvider } from './core/ollama.js';
 import {
@@ -470,6 +471,7 @@ export function createProgram(signal?: AbortSignal): Command {
   registerGithubCommand(program, signal);
   registerKnowledgeCommand(program, signal);
   registerCatalogCommand(program);
+  registerOrchestrateCommand(program, signal);
   program
     .command('quality [path]')
     .description(

@@ -81,7 +81,11 @@ async function readAdvisories(
 
 export async function reviewRepository(
   root: string,
-  options: { advisories?: string; signal?: AbortSignal | undefined } = {},
+  options: {
+    advisories?: string;
+    signal?: AbortSignal | undefined;
+    maxEntries?: number;
+  } = {},
 ) {
   const { signal } = options;
   const ts = await import('typescript');
@@ -91,6 +95,7 @@ export async function reviewRepository(
       : await readAdvisories(options.advisories, signal);
   const discovery = await discoverFiles(root, {
     signal,
+    maxEntries: options.maxEntries,
     strictIgnoreFiles: true,
   });
   const candidates = discovery.files.filter(
