@@ -136,6 +136,7 @@ describe('G2 and G3 repository command JSON output', () => {
     },
   );
 
+  // This case runs three sequential CLI processes, each capped at 10 seconds.
   it('E13 keeps recognized credential files and malformed manifest contents out of output', async () => {
     const marker = 'FIXTURE_PRIVATE_MARKER';
     const manifestMarker = 'FIXTURE_MANIFEST_MARKER';
@@ -169,7 +170,7 @@ describe('G2 and G3 repository command JSON output', () => {
     expect(detect.status).toBe(1);
     expect(detect.stderr).toContain('Expected a valid YAML object');
     expect(detect.stdout + detect.stderr).not.toContain(manifestMarker);
-  });
+  }, 35_000);
 
   it('H5 and H8 report an interrupt without a partial JSON object or rejected-promise stack', () => {
     const preload = `
