@@ -9,6 +9,9 @@ import { detectTechnologies } from './core/technology-detection.js';
 import { analyzeRepository } from './core/repository-analysis.js';
 import { collectRepositoryPrompt } from './core/repository-context.js';
 import { registerWorkflowCommand } from './workflow-command.js';
+import { registerGithubCommand } from './github-command.js';
+import { registerCatalogCommand } from './catalog-command.js';
+import { registerKnowledgeCommand } from './knowledge-command.js';
 import { OLLAMA_TIMEOUT_MS, ollamaModelProvider } from './core/ollama.js';
 import {
   DEFAULT_OUTPUT_TOKENS,
@@ -464,6 +467,9 @@ export function createProgram(signal?: AbortSignal): Command {
     });
 
   registerWorkflowCommand(program, signal);
+  registerGithubCommand(program, signal);
+  registerKnowledgeCommand(program, signal);
+  registerCatalogCommand(program);
   program
     .command('quality [path]')
     .description(

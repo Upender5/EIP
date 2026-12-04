@@ -8,16 +8,89 @@ EIP is a software engineering agent intended to help analyze, plan, implement, t
 
 Version: 0.1.0
 
-Current milestone:
+The CLI supports repository inspection, local Ollama prompts, approved file
+changes, and local quality checks. Stage 8 adds engineering knowledge and
+GitHub commands. Its acceptance criteria are recorded in
+[ADR 0006](docs/decisions/0006-engineering-knowledge-and-github.md).
 
-- TypeScript project
-- CLI foundation
-- Automated tests
-- ESLint
-- Prettier
-- Git repository
+## Stage 8 GitHub inspection
 
-AI capabilities are intentionally not enabled yet.
+Build once with `npm.cmd run build`. Supply `GITHUB_TOKEN` through the
+local process environment. For an existing signed-in GitHub CLI session,
+the following PowerShell example uses its credential for read-only calls
+and restores the previous environment value afterward. Run it from the EIP
+checkout. Do not print the variable or paste its contents into an issue.
+
+```powershell
+$previousToken = $env:GITHUB_TOKEN
+try {
+  if (!$env:GITHUB_TOKEN) {
+    $env:GITHUB_TOKEN = gh auth token --hostname github.com
+    if ($LASTEXITCODE -ne 0) { throw 'GitHub CLI authentication is unavailable.' }
+  }
+  node dist/cli.js github auth
+  node dist/cli.js github repo Upender5/eip
+  node dist/cli.js github branches Upender5/eip --limit 5
+  node dist/cli.js github branch Upender5/eip main
+  node dist/cli.js github issues Upender5/eip --limit 5
+  node dist/cli.js github pulls Upender5/eip --limit 5
+} finally {
+  $env:GITHUB_TOKEN = $previousToken
+}
+```
+
+Check the repository name, visibility and default branch in the JSON
+response. Issue and pull request lists can be empty. Inspect `truncated`
+before treating the list as complete. For a dedicated token, select the
+intended repositories and grant only the read permissions each command
+needs. Creating a branch additionally requires Contents write access.
+
+To preview a branch, run `node dist/cli.js github plan-branch OWNER/REPO NAME COMMIT_SHA`
+with a full commit SHA. Review the destination, ref and SHA. The preview
+returns a digest that binds the approval to that exact request.
+
+## Try a local engineering decision
+
+This PowerShell walkthrough uses a new temporary project and the bundled
+research snapshot. The dated example is reproducible offline.
+
+```powershell
+Set-Location -LiteralPath 'E:\eip-workspace\eip'
+npm.cmd run build
+node dist/cli.js catalog list --kind pattern
+node dist/cli.js catalog show nodejs --release-line 24 --as-of 2026-12-04 --json
+
+$demo = Join-Path $env:TEMP ('eip-stage8-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $demo | Out-Null
+node dist/cli.js knowledge remember 'The team needs an offline runtime.' --source 'Planning meeting' --repo $demo
+node dist/cli.js knowledge recall 'offline runtime' --repo $demo --limit 1
+
+$form = node dist/cli.js knowledge questionnaire | ConvertFrom-Json
+$form.objective = 'Choose a runtime for an offline CLI'
+$form.category = 'programming-language-runtime'
+$form.candidates = @('nodejs','go')
+$form.asOf = '2026-12-04'
+$form.versions = @{ nodejs = '24' }
+$form.constraints = @('Works without a network connection')
+$form.memoryQuery = 'offline runtime'
+$requirements = Join-Path $demo 'requirements.json'
+$form | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $requirements -Encoding UTF8
+node dist/cli.js knowledge recommend --repo $demo --requirements $requirements
+node dist/cli.js knowledge document --repo $demo --requirements $requirements
+```
+
+Expect an attributed note in the recall output. The comparison reports
+release-line evidence for Node.js 24 and insufficient lifecycle evidence
+for Go. Each candidate carries its research source and the constraints
+awaiting human confirmation. The last command writes Markdown to stdout.
+
+Project notes persist outside the checkout under the current OS user's
+state directory. Retrieval matches words in notes and source labels and
+breaks score ties by content digest. Each project supports 1,000 records
+and each query returns up to 20 results. OS access controls govern the local
+store. A note entered as a command argument may also appear in terminal
+history. Keep secrets out of notes and review generated documents before
+sharing them.
 
 ## Long-Term Vision
 

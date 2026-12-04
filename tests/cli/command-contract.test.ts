@@ -88,6 +88,24 @@ describe('Stage 2 CLI command contract', () => {
       usage: 'Usage: eip ask',
       detail: '--max-tokens <count>',
     },
+    {
+      label: 'GitHub integration',
+      args: ['github', '--help'],
+      usage: 'Usage: eip github',
+      detail: 'plan-branch',
+    },
+    {
+      label: 'engineering catalog',
+      args: ['catalog', '--help'],
+      usage: 'Usage: eip catalog',
+      detail: '--help',
+    },
+    {
+      label: 'project knowledge',
+      args: ['knowledge', '--help'],
+      usage: 'Usage: eip knowledge',
+      detail: 'recall',
+    },
   ])('prints $label help to stdout with exit 0', ({ args, usage, detail }) => {
     const result = runCli(...args);
 

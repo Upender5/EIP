@@ -130,7 +130,7 @@
 
 <script type="application/json" id="eip-tracker-data">
   {
-    "activeStage": 7,
+    "activeStage": 8,
     "groups": [
       {
         "id": "A",
@@ -1099,63 +1099,63 @@
         "id": "stage-8",
         "number": 8,
         "name": "Engineering knowledge and GitHub",
-        "scope": "GitHub integration, project memory, retrieval",
-        "verified": false,
+        "scope": "GitHub reads verified live · branch creation verified offline · lifecycle evidence for Node.js 20 and 24",
+        "verified": true,
         "tasks": [
           {
             "id": "S8-1",
             "label": "Integrate GitHub authentication securely.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S8-2",
             "label": "Inspect repositories and branches.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S8-3",
             "label": "Read issues and pull requests.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S8-4",
             "label": "Create controlled GitHub workflows.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S8-5",
             "label": "Design project-specific memory.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S8-6",
             "label": "Evaluate retrieval and indexing.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S8-7",
             "label": "Integrate existing Engineering Knowledge Base research.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S8-8",
             "label": "Implement technology records and evidence.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S8-9",
             "label": "Implement lifecycle verification and scoring.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S8-10",
             "label": "Implement questionnaires and recommendations.",
-            "verified": false
+            "verified": true
           },
           {
             "id": "S8-11",
             "label": "Generate engineering documentation.",
-            "verified": false
+            "verified": true
           }
         ]
       },
@@ -1382,7 +1382,7 @@
     function restore(widgetState) {
       overrides.clear();
       const saved = widgetState?.privateContent;
-      if (saved?.version === 1) {
+      if (saved?.version === 1 && saved.activeStage === activeStage) {
         for (const [id, value] of Object.entries(saved.overrides ?? {})) {
           if (items.has(id) && typeof value === 'boolean')
             overrides.set(id, value);
@@ -1402,6 +1402,7 @@
           },
           privateContent: {
             version: 1,
+            activeStage,
             view,
             overrides: Object.fromEntries(overrides),
           },
